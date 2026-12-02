@@ -351,3 +351,6 @@ MigrationBackup/
 *.avi
 *.jpg
 *.mp4
+SlideShowScreenSaver-v2.0.0.3.zip
+SlideShowScreenSaver-v2.1.0.0.zip
+.claude/settings.local.json
