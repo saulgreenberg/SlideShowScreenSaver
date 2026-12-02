@@ -176,6 +176,23 @@ namespace SlideShowScreenSaver
                 registryKey.Write(ClipDurationKey, value);
             }
         }
+
+        // When true, the first non-shortcut key or mouse press only beeps and shows a notice;
+        // pressing the same key or button again within a few seconds exits
+        public string ConfirmExitKey = "ConfirmExit";
+        public bool ConfirmExit
+        {
+            get
+            {
+                using RegistryKey registryKey = this.OpenRegistryKey();
+                return registryKey.GetBoolean(ConfirmExitKey, true);
+            }
+            set
+            {
+                using RegistryKey registryKey = this.OpenRegistryKey();
+                registryKey.Write(ConfirmExitKey, value);
+            }
+        }
         #endregion
 
         #region Constructors

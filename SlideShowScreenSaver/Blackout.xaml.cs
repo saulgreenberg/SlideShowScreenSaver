@@ -44,8 +44,11 @@ namespace SlideShowScreenSaver
         // // Let the main window handle these events
         private void Window_MouseDown(object sender, MouseButtonEventArgs e)
         {
-            MainWindow.MainWindowAccess?.Window_MouseDown(sender, e);
-            Application.Current.Shutdown();
+            // The main window decides whether to exit (it may first ask for a confirming second press)
+            if (MainWindow.MainWindowAccess != null)
+                MainWindow.MainWindowAccess.Window_MouseDown(sender, e);
+            else
+                Application.Current.Shutdown();
         }
 
         private void Window_MouseMove(object sender, MouseEventArgs e)

@@ -27,6 +27,7 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
             <RowDefinition />
         </Grid.RowDefinitions>
 
@@ -130,8 +131,18 @@
             </StackPanel>
         </GroupBox>
 
+        <!-- Exiting GroupBox -->
+        <GroupBox Header="Exiting" Grid.Row="9" Grid.Column="0" Grid.ColumnSpan="2" Margin="0,5,0,5">
+            <StackPanel Margin="4,4">
+                <CheckBox Name="CBConfirmExit" Content="Confirm before exiting" />
+                <TextBlock Margin="20,4,0,0" Width="360" HorizontalAlignment="Left" TextWrapping="Wrap" Foreground="DimGray">
+                    Press a key or mouse button twice within 4 seconds to exit.
+                </TextBlock>
+            </StackPanel>
+        </GroupBox>
+
         <!-- Documentation -->
-        <FlowDocumentScrollViewer Grid.Row="9" Grid.Column="0" Grid.ColumnSpan="2" Margin="-13,-10,0,0" Width="400" VerticalScrollBarVisibility="Hidden">
+        <FlowDocumentScrollViewer Grid.Row="10" Grid.Column="0" Grid.ColumnSpan="2" Margin="-13,-10,0,0" Width="400" VerticalScrollBarVisibility="Hidden">
             <FlowDocument FontFamily="SegoeUI" FontSize="12" >
                 <Paragraph Margin="0,0,0,0">
                     <Bold>What it does</Bold>
@@ -174,10 +185,22 @@
                     </ListItem>
                     <ListItem>
                         <Paragraph>
+                            <Bold>M:</Bold>
+                            play only the current photo's folder / return to all
+                        </Paragraph>
+                    </ListItem>
+                    <ListItem>
+                        <Paragraph>
                             <Bold>
                                 Any other key or mouse press:
                             </Bold>
-                            exit the screen saver
+                            exit the screen saver (press it twice if Confirm before exiting is on)
+                        </Paragraph>
+                    </ListItem>
+                    <ListItem>
+                        <Paragraph>
+                            <Bold>Esc:</Bold>
+                            exit immediately
                         </Paragraph>
                     </ListItem>
                 </List>
@@ -191,7 +214,7 @@
 
         <!-- Accept or Cancel -->
         <StackPanel
-            Grid.Row="10" Grid.Column="0" Grid.ColumnSpan="2" Orientation="Horizontal" HorizontalAlignment="Right">
+            Grid.Row="11" Grid.Column="0" Grid.ColumnSpan="2" Orientation="Horizontal" HorizontalAlignment="Right">
             <Button Click="OkButton_Click" Margin="0,10,0,0" Padding="10" IsDefault="True" VerticalAlignment="Center">Done</Button>
         </StackPanel>
     </Grid>

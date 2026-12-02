@@ -50,6 +50,15 @@ namespace SlideShowScreenSaver
             this.SliderClipDuration.Value = this.Settings.ClipDuration;
 
             this.UpdateVideoControlsEnabled();
+
+            this.CBConfirmExit.IsChecked = this.Settings.ConfirmExit;
+            this.CBConfirmExit.Checked   += CBConfirmExit_Changed;
+            this.CBConfirmExit.Unchecked += CBConfirmExit_Changed;
+        }
+
+        private void CBConfirmExit_Changed(object sender, RoutedEventArgs e)
+        {
+            this.Settings.ConfirmExit = this.CBConfirmExit.IsChecked == true;
         }
 
         private void Window_Loaded(object sender, RoutedEventArgs e)

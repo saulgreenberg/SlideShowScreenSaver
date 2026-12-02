@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.IO;
 using System.Linq;
+using System.Media;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Input;
@@ -35,6 +36,14 @@ namespace SlideShowScreenSaver
 
         private readonly bool IsPreviewMode;
 
+        // Confirm exit: with the setting on, the first non-shortcut key or mouse press beeps and shows a notice;
+        // pressing any non-shortcut key or mouse button again within ExitConfirmSeconds exits.
+        private const int ExitConfirmSeconds = 4;
+        private readonly bool ConfirmExit;
+        private readonly DispatcherTimer TimerExitConfirm;
+        private bool ExitIsPending;
+        private static SoundPlayer? ExitBeep;
+
         private string? CurrentSlidePath;
 
         private static readonly string[] TransitionEffects = new[] { "Fade" };
@@ -52,6 +61,13 @@ namespace SlideShowScreenSaver
         private readonly List<string> HistoryList = new();
         private readonly int MaxHistoryItems = 50;
         private int HistoryIndex = -1;
+
+        // Folder mode (toggled by M): slides are picked from the current slide's folder instead of the whole set.
+        // The queue holds that folder's not-yet-shown files in random order; when it runs out, or M is pressed
+        // again, random play over the whole set resumes.
+        private Queue<string>? FolderModeQueue;
+        private string? FolderModeFolder;
+        private bool IsFolderMode => this.FolderModeQueue != null;
 
         private readonly Image[] ImageControls;
         private int CurrentCtrlIndex;
@@ -111,6 +127,16 @@ namespace SlideShowScreenSaver
             };
             this.TimerHideCursor.Tick += (_, _) => HideCursor();
 
+            this.ConfirmExit = this.Settings.ConfirmExit;
+            this.TimerExitConfirm = new DispatcherTimer
+            {
+                Interval = TimeSpan.FromSeconds(ExitConfirmSeconds)
+            };
+            this.TimerExitConfirm.Tick += (_, _) => CancelPendingExit();
+            // Using the video controls (only reachable when paused on a video) cancels a pending exit.
+            // Preview, as the controls may mark the click handled before it bubbles up.
+            VideoPlayer.PreviewMouseDown += (_, _) => CancelPendingExit();
+
             if (this.IsPreviewMode)
             {
                 // Preview pane: image-only set, loaded synchronously before showing.
@@ -127,6 +153,7 @@ namespace SlideShowScreenSaver
             {
                 this.DisplayText.FontSize = this.Settings.DisplayFontSize;
                 this.DisplayText.StrokeThickness = this.DisplayText.FontSize / 26.0;
+                this.ExitNoticeText.FontSize = this.Settings.DisplayFontSize;
                 this.LastCursorPosition = System.Windows.Forms.Cursor.Position;
                 HideCursor();
                 // Hide it again once the window is on screen: until then, Windows keeps showing the
@@ -376,7 +403,7 @@ namespace SlideShowScreenSaver
                 }
                 else
                 {
-                    string? slidePath = PickRandomExistingSlide();
+                    string? slidePath = PickNextFolderModeSlide() ?? PickRandomExistingSlide();
                     if (slidePath == null)
                     {
                         this.DisplayText.Text = "No images or videos found in: " + this.Settings.PhotoFolderKey;
@@ -471,6 +498,52 @@ namespace SlideShowScreenSaver
                     return candidate;
                 this.MediaPathsList.RemoveAt(index);
             }
+            return null;
+        }
+
+        // M pressed: enter folder mode using the current slide's folder, or leave it if already in it
+        private void ToggleFolderMode()
+        {
+            if (this.IsFolderMode)
+            {
+                ExitFolderMode();
+                return;
+            }
+            if (this.CurrentSlidePath == null) return;
+
+            string? folder = Path.GetDirectoryName(this.CurrentSlidePath);
+            if (folder == null) return;
+
+            // Every other file in that folder (not its sub-folders), in random order.
+            // The current slide counts as already shown.
+            List<string> files = this.MediaPathsList
+                .Where(f => string.Equals(Path.GetDirectoryName(f), folder, StringComparison.OrdinalIgnoreCase) &&
+                            !string.Equals(f, this.CurrentSlidePath, StringComparison.OrdinalIgnoreCase))
+                .OrderBy(_ => this.Random.Next())
+                .ToList();
+
+            this.FolderModeFolder = folder;
+            this.FolderModeQueue = new Queue<string>(files);
+        }
+
+        private void ExitFolderMode()
+        {
+            this.FolderModeQueue = null;
+            this.FolderModeFolder = null;
+        }
+
+        // In folder mode, returns the next existing file from the folder's queue. Returns null when not in folder mode,
+        // or when the folder's files have all been shown, in which case folder mode ends and random play resumes.
+        private string? PickNextFolderModeSlide()
+        {
+            if (this.FolderModeQueue == null) return null;
+            while (this.FolderModeQueue.Count > 0)
+            {
+                string candidate = this.FolderModeQueue.Dequeue();
+                if (File.Exists(candidate))
+                    return candidate;
+            }
+            ExitFolderMode();
             return null;
         }
 
@@ -645,8 +718,97 @@ namespace SlideShowScreenSaver
         public void Window_MouseDown(object? sender, MouseButtonEventArgs e)
         {
             if (this.IsPreviewMode) return;
-            if (_isPaused && _videoIsActive) return;  // clicks reach video controls, not screensaver exit
-            Application.Current.Shutdown();
+            // When paused on a video, clicks on this screen reach the video controls, not screensaver exit
+            if (_isPaused && _videoIsActive && sender is not Blackout) return;
+            // The overlay and the window both handle MouseDown; stop the click reaching the second one
+            e.Handled = true;
+            RequestExit();
+        }
+
+        // Exits, or, if the Confirm Exit setting is on, exits only when this is the second non-shortcut key or
+        // mouse press within ExitConfirmSeconds. The first press clicks and shows a notice instead.
+        private void RequestExit()
+        {
+            if (!this.ConfirmExit || this.ExitIsPending)
+            {
+                Application.Current.Shutdown();
+                return;
+            }
+
+            this.ExitIsPending = true;
+            this.TimerExitConfirm.Stop();
+            this.TimerExitConfirm.Start();
+            PlayExitBeep();
+
+            this.ExitNoticeText.Text = "To exit, press a key or click again";
+            this.ExitNotice.Visibility = Visibility.Visible;
+            // Fully visible for a second, then fade away over the rest of the confirm time
+            var fade = new DoubleAnimationUsingKeyFrames { Duration = TimeSpan.FromSeconds(ExitConfirmSeconds) };
+            fade.KeyFrames.Add(new DiscreteDoubleKeyFrame(1, KeyTime.FromTimeSpan(TimeSpan.Zero)));
+            fade.KeyFrames.Add(new LinearDoubleKeyFrame(1, KeyTime.FromTimeSpan(TimeSpan.FromSeconds(1))));
+            fade.KeyFrames.Add(new LinearDoubleKeyFrame(0, KeyTime.FromTimeSpan(TimeSpan.FromSeconds(ExitConfirmSeconds))));
+            this.ExitNotice.BeginAnimation(UIElement.OpacityProperty, fade);
+        }
+
+        private void CancelPendingExit()
+        {
+            this.TimerExitConfirm.Stop();
+            this.ExitIsPending = false;
+            this.ExitNotice.BeginAnimation(UIElement.OpacityProperty, null);
+            this.ExitNotice.Visibility = Visibility.Collapsed;
+        }
+
+        private static void PlayExitBeep()
+        {
+            try
+            {
+                ExitBeep ??= CreateExitBeep();
+                ExitBeep.Play();  // asynchronous
+            }
+            catch
+            {
+                // No sound device: the notice is still shown
+            }
+        }
+
+        // A soft, crisp tick: a very short, quiet 1200 Hz burst with a faint octave above it, which dies away in a few
+        // hundredths of a second. Generated here, so it doesn't depend on any sound file being installed.
+        private static SoundPlayer CreateExitBeep()
+        {
+            const int sampleRate = 44100;
+            const double seconds = 0.04;
+            int sampleCount = (int)(sampleRate * seconds);
+            int dataLength = sampleCount * 2;
+
+            var stream = new MemoryStream();
+            using (var writer = new BinaryWriter(stream, System.Text.Encoding.ASCII, leaveOpen: true))
+            {
+                writer.Write("RIFF"u8);
+                writer.Write(36 + dataLength);
+                writer.Write("WAVE"u8);
+                writer.Write("fmt "u8);
+                writer.Write(16);                 // fmt chunk size
+                writer.Write((short)1);           // PCM
+                writer.Write((short)1);           // mono
+                writer.Write(sampleRate);
+                writer.Write(sampleRate * 2);     // bytes per second
+                writer.Write((short)2);           // block align
+                writer.Write((short)16);          // bits per sample
+                writer.Write("data"u8);
+                writer.Write(dataLength);
+                for (int i = 0; i < sampleCount; i++)
+                {
+                    double t = (double)i / sampleRate;
+                    // 1 ms fade-in (avoids a harsh pop), then a fast decay
+                    double envelope = Math.Min(1.0, t / 0.001) * Math.Exp(-t * 150);
+                    double tone = (Math.Sin(2 * Math.PI * 1200 * t) + 0.1 * Math.Sin(2 * Math.PI * 2400 * t)) / 1.1;
+                    writer.Write((short)(tone * envelope * 0.22 * short.MaxValue));
+                }
+            }
+            stream.Position = 0;
+            var player = new SoundPlayer(stream);
+            player.Load();
+            return player;
         }
 
         public void Window_KeyDown(object sender, KeyEventArgs e)
@@ -658,6 +820,10 @@ namespace SlideShowScreenSaver
                 Application.Current.Shutdown();
                 return;
             }
+
+            // A shortcut key is obeyed as usual and cancels a pending exit
+            if (e.Key is Key.Space or Key.Left or Key.Right or Key.M)
+                CancelPendingExit();
 
             switch (e.Key)
             {
@@ -681,8 +847,14 @@ namespace SlideShowScreenSaver
                 case Key.Right:
                     Navigate(DirectionEnum.Next);
                     break;
+                case Key.M:
+                    ToggleFolderMode();
+                    break;
                 default:
-                    Application.Current.Shutdown();
+                    e.Handled = true;
+                    // Holding a key down repeats it; only a fresh press counts towards exiting
+                    if (e.IsRepeat) return;
+                    RequestExit();
                     return;
             }
             e.Handled = true;  // prevent children (e.g. focused buttons, library frame-stepper) from also acting
@@ -761,11 +933,13 @@ namespace SlideShowScreenSaver
             return $" - paused {new string('.', pauseCountDown <= 0 ? 1 : pauseCountDown / 2)}";
         }
 
-        private static string DisplayTextBasedOnSettings(Settings settings, string? path, bool isPlaying)
+        private string DisplayTextBasedOnSettings(Settings settings, string? path, bool isPlaying)
         {
             if (path == null) return string.Empty;
 
-            string paused = isPlaying ? string.Empty : GetPauseString();
+            // "paused" holds every suffix: the folder-mode note, then the pause dots
+            string paused = (this.IsFolderMode ? $" - folder mode ({this.FolderModeQueue!.Count} left)" : string.Empty)
+                          + (isPlaying ? string.Empty : GetPauseString());
 
             if (settings.ShowFileName == false)
                 return string.Empty + paused;

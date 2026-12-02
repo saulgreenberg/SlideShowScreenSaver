@@ -77,5 +77,14 @@
                         FontWeight="Bold"
                         Text="" />
         </Label>
+
+        <!-- Notice shown after the first exit key or mouse press when the Confirm Exit setting is on.
+             It fades away over ExitConfirmSeconds. -->
+        <Border x:Name="ExitNotice"
+                HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,80"
+                Background="#C0000000" CornerRadius="8" Padding="20,10"
+                Visibility="Collapsed" IsHitTestVisible="False">
+            <TextBlock x:Name="ExitNoticeText" Foreground="White" FontFamily="Segoe UI" FontSize="26" />
+        </Border>
     </Grid>
 </Window>
