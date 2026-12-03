@@ -27,12 +27,15 @@ When the slide show is paused (space bar):
      - choose whether the slide show should include videos
      - set a duration for limiting video playback length (optional)
      - whether or not to show the image file / folder name, and if so whether some or all of the file path should be included.
+     - whether to require a 2nd click or key press within 4 seconds to exit the slide show
 
 **Shortcuts**
 =======
 - Spacebar: pause / resume the slide show (a paused show will auto-resume after 1 minute)
 - Left/Right arrow: pause the slide show and manualy navigate to the previous/next slide
-- Any other key or mouse press: exit the screen saver
+- M: Toggle play more images (randomly) from the currently displayed image's folder.
+- ESC: Exit the screen saver immediately
+- Any other key or mouse press: exit the screen saver (do it twice depending on the setting). 
 - When paused, video controls will appear atop a video allowing you to play and do other video operations.
     - video controls include play/pause, frame forward/backwards, mute/unmute, volume control, auto-repeat and others
 
