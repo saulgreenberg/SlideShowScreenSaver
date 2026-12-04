@@ -6,6 +6,8 @@ using System.Linq;
 using System.Media;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
@@ -99,6 +101,17 @@ namespace SlideShowScreenSaver
         private static bool IsVideoFile(string path) =>
             VideoExtensions.Contains(Path.GetExtension(path));
 
+        // Photos are decoded by Windows (WIC). HEIC/HEIF needs Microsoft's HEIF Image Extension (and HEVC Video
+        // Extension), standard on most Windows 11 PCs; where it's missing, those files are skipped (see ShowSlide).
+        private static readonly HashSet<string> ImageExtensions = new(StringComparer.OrdinalIgnoreCase)
+        {
+            ".jpg", ".jpeg", ".heic", ".heif"
+        };
+
+        private static bool IsHeifFile(string path) =>
+            Path.GetExtension(path).Equals(".heic", StringComparison.OrdinalIgnoreCase) ||
+            Path.GetExtension(path).Equals(".heif", StringComparison.OrdinalIgnoreCase);
+
         public MainWindow(Settings settings, bool isPreviewMode)
         {
             InitializeComponent();
@@ -108,6 +121,13 @@ namespace SlideShowScreenSaver
 
             this.TransitionType = TransitionEffects[this.TransitionEffectIndex];
             this.ImageControls = new[] { Image1, Image2 };
+
+            // Blurred background: each blurred copy shows its photo's image and fades and hides with it
+            if (this.Settings.BlurredBackground)
+            {
+                BindBlurredBackground(BlurBack1, BlurImage1, Image1);
+                BindBlurredBackground(BlurBack2, BlurImage2, Image2);
+            }
 
             // Ken Burns effect: each image gets a zoom and a pan transform (about its centre) to animate
             this.KenBurns = this.Settings.KenBurns;
@@ -315,10 +335,7 @@ namespace SlideShowScreenSaver
                 return Enumerable.Empty<string>();
 
             return Directory.EnumerateFiles(path, "*.*", SearchOption.AllDirectories)
-                .Where(file =>
-                    file.EndsWith("jpg",  StringComparison.InvariantCultureIgnoreCase) ||
-                    file.EndsWith("jpeg", StringComparison.InvariantCultureIgnoreCase) ||
-                    IsVideoFile(file));
+                .Where(file => ImageExtensions.Contains(Path.GetExtension(file)) || IsVideoFile(file));
         }
 
         #region Slide show playing: Start / Stop / TogglePlay / Navigate
@@ -479,7 +496,18 @@ namespace SlideShowScreenSaver
                 }
                 else
                 {
-                    ImageSource newSource = CreateImageSource(this.CurrentSlidePath, true);
+                    ImageSource newSource;
+                    try
+                    {
+                        newSource = CreateImageSource(this.CurrentSlidePath, true);
+                    }
+                    catch (Exception ex)
+                    {
+                        // Unreadable (damaged, or a HEIC file without the HEIF codec): skip it rather than show an error
+                        this.CurrentCtrlIndex = oldCtrlIndex;
+                        SkipUnreadableImage(this.CurrentSlidePath, ex);
+                        return;
+                    }
                     imgNew.Source = newSource;
                     StartKenBurns(imgNew);
 
@@ -535,6 +563,25 @@ namespace SlideShowScreenSaver
             }
         }
 
+        // Drops an image that couldn't be decoded from the slide show, then shows another slide instead.
+        // If it's a HEIC/HEIF file that Windows has no decoder for, all HEIC/HEIF files are dropped, as none can be shown.
+        // The next slide is shown via the dispatcher rather than by calling ShowSlide directly, so many unreadable
+        // files in a row can't build up a deep call stack.
+        private void SkipUnreadableImage(string path, Exception ex)
+        {
+            Func<string, bool> drop = IsHeifFile(path) && ex is NotSupportedException
+                ? IsHeifFile
+                : p => string.Equals(p, path, StringComparison.OrdinalIgnoreCase);
+
+            this.MediaPathsList.RemoveAll(p => drop(p));
+            if (this.FolderModeQueue != null)
+                this.FolderModeQueue = new Queue<string>(this.FolderModeQueue.Where(p => !drop(p)));
+            this.HistoryList.RemoveAll(p => drop(p));
+            this.HistoryIndex = this.HistoryList.Count - 1;
+
+            this.Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(ShowSlide));
+        }
+
         // The list may come from an earlier scan, so a file picked from it may since have been deleted or moved.
         // Such files are dropped from the list and another is picked, until one that exists is found.
         // Returns null if none of the files exist.
@@ -549,6 +596,15 @@ namespace SlideShowScreenSaver
                 this.MediaPathsList.RemoveAt(index);
             }
             return null;
+        }
+
+        // Makes a blurred background layer follow its photo: the same image, and the photo's opacity (including
+        // its fade animations) and visibility
+        private static void BindBlurredBackground(Border background, Image blurredImage, Image photo)
+        {
+            blurredImage.SetBinding(Image.SourceProperty, new Binding(nameof(Image.Source)) { Source = photo });
+            background.SetBinding(UIElement.OpacityProperty, new Binding(nameof(UIElement.Opacity)) { Source = photo });
+            background.SetBinding(UIElement.VisibilityProperty, new Binding(nameof(UIElement.Visibility)) { Source = photo });
         }
 
         // Starts the Ken Burns effect on a newly shown photo: a slow zoom in or out, combined with a pan in a random

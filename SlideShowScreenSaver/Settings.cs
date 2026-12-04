@@ -218,6 +218,22 @@ namespace SlideShowScreenSaver
                 registryKey.Write(KenBurnsKey, value);
             }
         }
+
+        // When true, the empty space around a photo is filled with a blurred, enlarged copy of it
+        public string BlurredBackgroundKey = "BlurredBackground";
+        public bool BlurredBackground
+        {
+            get
+            {
+                using RegistryKey registryKey = this.OpenRegistryKey();
+                return registryKey.GetBoolean(BlurredBackgroundKey, false);
+            }
+            set
+            {
+                using RegistryKey registryKey = this.OpenRegistryKey();
+                registryKey.Write(BlurredBackgroundKey, value);
+            }
+        }
         #endregion
 
         #region Constructors

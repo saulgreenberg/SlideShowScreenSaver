@@ -32,6 +32,30 @@
 
     <Grid Name="RootContainer" Background="Black" >
 
+        <!-- Blurred background (setting): behind each photo, an enlarged, blurred and dimmed copy of it fills the
+             empty space around it. Each follows its photo's image, opacity and visibility (bound in code when the
+             setting is on), so it fades in and out with its photo. Enlarged so the blur's soft edges are off screen. -->
+        <Border x:Name="BlurBack1" Visibility="Collapsed" IsHitTestVisible="False" ClipToBounds="True">
+            <Image x:Name="BlurImage1" Stretch="UniformToFill" Opacity="0.55" RenderTransformOrigin="0.5,0.5">
+                <Image.RenderTransform>
+                    <ScaleTransform ScaleX="1.15" ScaleY="1.15" />
+                </Image.RenderTransform>
+                <Image.Effect>
+                    <BlurEffect Radius="60" KernelType="Gaussian" RenderingBias="Performance" />
+                </Image.Effect>
+            </Image>
+        </Border>
+        <Border x:Name="BlurBack2" Visibility="Collapsed" IsHitTestVisible="False" ClipToBounds="True">
+            <Image x:Name="BlurImage2" Stretch="UniformToFill" Opacity="0.55" RenderTransformOrigin="0.5,0.5">
+                <Image.RenderTransform>
+                    <ScaleTransform ScaleX="1.15" ScaleY="1.15" />
+                </Image.RenderTransform>
+                <Image.Effect>
+                    <BlurEffect Radius="60" KernelType="Gaussian" RenderingBias="Performance" />
+                </Image.Effect>
+            </Image>
+        </Border>
+
         <!--The two images that will hold the slides as they are generated, where animation occurs between them -->
         <Image x:Name="Image1" Stretch="Uniform"  Width="{Binding Path=ActualWidth, ElementName=RootContainer}" Height="{Binding Path=ActualHeight, ElementName=RootContainer}"  RenderTransformOrigin="0.5,0.5" >
                 <Image.RenderTransform>

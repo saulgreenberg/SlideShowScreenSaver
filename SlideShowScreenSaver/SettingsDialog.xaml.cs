@@ -56,6 +56,10 @@ namespace SlideShowScreenSaver
             this.CBKenBurns.Checked   += CBKenBurns_Changed;
             this.CBKenBurns.Unchecked += CBKenBurns_Changed;
 
+            this.CBBlurredBackground.IsChecked = this.Settings.BlurredBackground;
+            this.CBBlurredBackground.Checked   += CBBlurredBackground_Changed;
+            this.CBBlurredBackground.Unchecked += CBBlurredBackground_Changed;
+
             this.CBConfirmExit.IsChecked = this.Settings.ConfirmExit;
             this.CBConfirmExit.Checked   += CBConfirmExit_Changed;
             this.CBConfirmExit.Unchecked += CBConfirmExit_Changed;
@@ -64,6 +68,11 @@ namespace SlideShowScreenSaver
         private void CBKenBurns_Changed(object sender, RoutedEventArgs e)
         {
             this.Settings.KenBurns = this.CBKenBurns.IsChecked == true;
+        }
+
+        private void CBBlurredBackground_Changed(object sender, RoutedEventArgs e)
+        {
+            this.Settings.BlurredBackground = this.CBBlurredBackground.IsChecked == true;
         }
 
         private void CBConfirmExit_Changed(object sender, RoutedEventArgs e)

@@ -74,6 +74,8 @@
             <CheckBox Name="CBKenBurns" Margin="20,0,5,0" Content="Ken Burns effect"
                       ToolTip="Slowly zooms and pans each photo while it is shown (not videos)" />
             <TextBlock Margin="38,2,5,0" Foreground="DimGray">Slowly zooms and pans each photo</TextBlock>
+            <CheckBox Name="CBBlurredBackground" Margin="20,6,5,0" Content="Blurred background" />
+            <TextBlock Margin="38,2,5,0" Foreground="DimGray">Fills the empty space around a photo with a blurred copy of it</TextBlock>
         </StackPanel>
 
         <Separator Grid.Row="6" Grid.Column="0" Grid.ColumnSpan="2" Margin="5,5,5,5"/>
@@ -161,12 +163,12 @@
                 <List Margin="0,0,0,0">
                     <ListItem>
                         <Paragraph>
-                            Plays a slide show of image and video files, randomly selected from a folder and its sub-folders.
+                            Plays a slide show of photos (JPEG, HEIC) and videos, randomly selected from one or more folders and their sub-folders.
                         </Paragraph>
                     </ListItem>
                     <ListItem>
                         <Paragraph>
-                            Photo transitions are by a cross dissolve
+                            Photos cross-dissolve, with an optional slow zoom and pan (Ken Burns) and blurred background
                         </Paragraph>
                     </ListItem>
                     <ListItem>
