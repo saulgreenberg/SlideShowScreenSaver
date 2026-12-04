@@ -69,6 +69,14 @@ namespace SlideShowScreenSaver
         private string? FolderModeFolder;
         private bool IsFolderMode => this.FolderModeQueue != null;
 
+        // Ken Burns effect (setting): how far a photo zooms, and how long beyond the slide time it keeps moving,
+        // so it is still moving while it fades out
+        private readonly bool KenBurns;
+        private const double KenBurnsZoom = 1.15;
+        private const double KenBurnsExtraSeconds = 1.5;
+        // Each image's running zoom and pan clocks, kept so pausing the slide show can freeze the motion
+        private readonly Dictionary<Image, AnimationClock[]> KenBurnsClocks = new();
+
         private readonly Image[] ImageControls;
         private int CurrentCtrlIndex;
 
@@ -100,6 +108,17 @@ namespace SlideShowScreenSaver
 
             this.TransitionType = TransitionEffects[this.TransitionEffectIndex];
             this.ImageControls = new[] { Image1, Image2 };
+
+            // Ken Burns effect: each image gets a zoom and a pan transform (about its centre) to animate
+            this.KenBurns = this.Settings.KenBurns;
+            foreach (Image image in this.ImageControls)
+            {
+                var transforms = new TransformGroup();
+                transforms.Children.Add(new ScaleTransform(1, 1));
+                transforms.Children.Add(new TranslateTransform(0, 0));
+                image.RenderTransformOrigin = new Point(0.5, 0.5);
+                image.RenderTransform = transforms;
+            }
 
             // Wire up the video player
             VideoPlayer.ControlsVisible         = false;   // screensaver defaults: AutoPlay=true, AutoRepeat=false
@@ -307,6 +326,7 @@ namespace SlideShowScreenSaver
             pauseCountDown = resumePauseDuration;
             TimerResumeAfterPause.Stop();
             VideoPlayer.IsMuted = true;
+            SetKenBurnsPaused(false);
             if (_videoIsActive)
             {
                 HideVideoControls();
@@ -330,6 +350,7 @@ namespace SlideShowScreenSaver
             TimerResumeAfterPause.Start();
             StopClipTimer();
             VideoPlayer.IsMuted = false;
+            SetKenBurnsPaused(true);
             if (_videoIsActive)
             {
                 _ = VideoPlayer.Pause();
@@ -432,6 +453,7 @@ namespace SlideShowScreenSaver
                 {
                     ImageSource newSource = CreateImageSource(this.CurrentSlidePath, true);
                     imgNew.Source = newSource;
+                    StartKenBurns(imgNew);
 
                     if (_videoIsActive)
                     {
@@ -499,6 +521,72 @@ namespace SlideShowScreenSaver
                 this.MediaPathsList.RemoveAt(index);
             }
             return null;
+        }
+
+        // Starts the Ken Burns effect on a newly shown photo: a slow zoom in or out, combined with a pan in a random
+        // direction, lasting the slide's time. The pan never exceeds what the zoom adds, so a photo that fills the
+        // screen never shows its edges. With the setting off, this just resets any earlier zoom and pan.
+        private void StartKenBurns(Image image)
+        {
+            if (image.RenderTransform is not TransformGroup group ||
+                group.Children[0] is not ScaleTransform scale ||
+                group.Children[1] is not TranslateTransform translate)
+                return;
+
+            // Stop any earlier animation, returning to no zoom and no pan
+            scale.ApplyAnimationClock(ScaleTransform.ScaleXProperty, null);
+            scale.ApplyAnimationClock(ScaleTransform.ScaleYProperty, null);
+            translate.ApplyAnimationClock(TranslateTransform.XProperty, null);
+            translate.ApplyAnimationClock(TranslateTransform.YProperty, null);
+            this.KenBurnsClocks.Remove(image);
+            scale.ScaleX = scale.ScaleY = 1;
+            translate.X = translate.Y = 0;
+
+            if (!this.KenBurns) return;
+
+            // Zoomed in, the photo is wider than the screen by (zoom - 1) x width, half of that on each side.
+            // Use the screen area's size: the image itself may still be collapsed (after a video), so 0 wide.
+            double angle = this.Random.NextDouble() * 2 * Math.PI;
+            double panX = Math.Cos(angle) * (KenBurnsZoom - 1) / 2 * this.RootContainer.ActualWidth * 0.9;
+            double panY = Math.Sin(angle) * (KenBurnsZoom - 1) / 2 * this.RootContainer.ActualHeight * 0.9;
+
+            // Zoom in while panning away from the centre, or zoom out while panning back to it
+            bool zoomIn = this.Random.Next(2) == 0;
+            var duration = new Duration(TimeSpan.FromSeconds(this.Settings.Timing + KenBurnsExtraSeconds));
+            AnimationClock zoomClock = (zoomIn
+                ? new DoubleAnimation(1, KenBurnsZoom, duration)
+                : new DoubleAnimation(KenBurnsZoom, 1, duration)).CreateClock();
+            AnimationClock panXClock = (zoomIn
+                ? new DoubleAnimation(0, panX, duration)
+                : new DoubleAnimation(panX, 0, duration)).CreateClock();
+            AnimationClock panYClock = (zoomIn
+                ? new DoubleAnimation(0, panY, duration)
+                : new DoubleAnimation(panY, 0, duration)).CreateClock();
+            // Clocks (rather than BeginAnimation) so the motion can be paused and resumed
+            scale.ApplyAnimationClock(ScaleTransform.ScaleXProperty, zoomClock);
+            scale.ApplyAnimationClock(ScaleTransform.ScaleYProperty, zoomClock);
+            translate.ApplyAnimationClock(TranslateTransform.XProperty, panXClock);
+            translate.ApplyAnimationClock(TranslateTransform.YProperty, panYClock);
+            this.KenBurnsClocks[image] = new[] { zoomClock, panXClock, panYClock };
+
+            // A photo shown while paused (e.g. stepped to with the arrow keys) holds still at its starting view
+            if (_isPaused)
+                SetKenBurnsPaused(true);
+        }
+
+        // Freezes (paused) or continues the Ken Burns motion of the photos on screen, including one still fading out
+        private void SetKenBurnsPaused(bool paused)
+        {
+            foreach (AnimationClock[] clocks in this.KenBurnsClocks.Values)
+            {
+                foreach (AnimationClock clock in clocks)
+                {
+                    if (paused)
+                        clock.Controller?.Pause();
+                    else
+                        clock.Controller?.Resume();
+                }
+            }
         }
 
         // M pressed: enter folder mode using the current slide's folder, or leave it if already in it
@@ -685,6 +773,7 @@ namespace SlideShowScreenSaver
                 _isPaused = false;
                 TimerResumeAfterPause.Stop();
                 VideoPlayer.IsMuted = true;
+                SetKenBurnsPaused(false);
                 if (_videoIsActive)
                     HideVideoControls();
                 TimerChangeSlide.Start();

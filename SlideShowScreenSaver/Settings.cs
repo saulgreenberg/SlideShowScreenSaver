@@ -193,6 +193,22 @@ namespace SlideShowScreenSaver
                 registryKey.Write(ConfirmExitKey, value);
             }
         }
+
+        // When true, photos (not videos) slowly zoom and pan while shown (the Ken Burns effect)
+        public string KenBurnsKey = "KenBurns";
+        public bool KenBurns
+        {
+            get
+            {
+                using RegistryKey registryKey = this.OpenRegistryKey();
+                return registryKey.GetBoolean(KenBurnsKey, false);
+            }
+            set
+            {
+                using RegistryKey registryKey = this.OpenRegistryKey();
+                registryKey.Write(KenBurnsKey, value);
+            }
+        }
         #endregion
 
         #region Constructors

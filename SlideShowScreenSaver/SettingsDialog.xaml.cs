@@ -51,9 +51,18 @@ namespace SlideShowScreenSaver
 
             this.UpdateVideoControlsEnabled();
 
+            this.CBKenBurns.IsChecked = this.Settings.KenBurns;
+            this.CBKenBurns.Checked   += CBKenBurns_Changed;
+            this.CBKenBurns.Unchecked += CBKenBurns_Changed;
+
             this.CBConfirmExit.IsChecked = this.Settings.ConfirmExit;
             this.CBConfirmExit.Checked   += CBConfirmExit_Changed;
             this.CBConfirmExit.Unchecked += CBConfirmExit_Changed;
+        }
+
+        private void CBKenBurns_Changed(object sender, RoutedEventArgs e)
+        {
+            this.Settings.KenBurns = this.CBKenBurns.IsChecked == true;
         }
 
         private void CBConfirmExit_Changed(object sender, RoutedEventArgs e)

@@ -55,6 +55,9 @@
                 <TextBlock Padding="5,0,5,0" TextAlignment="Right" Text="{Binding ElementName=SliderTiming,Path=Value}"/>
                 <TextBlock Padding="0,0,5,0"> seconds</TextBlock>
             </StackPanel>
+            <CheckBox Name="CBKenBurns" Margin="20,0,5,0" Content="Ken Burns effect"
+                      ToolTip="Slowly zooms and pans each photo while it is shown (not videos)" />
+            <TextBlock Margin="38,2,5,0" Foreground="DimGray">Slowly zooms and pans each photo</TextBlock>
         </StackPanel>
 
 
