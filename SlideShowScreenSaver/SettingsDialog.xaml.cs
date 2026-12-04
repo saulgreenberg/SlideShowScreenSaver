@@ -60,6 +60,11 @@ namespace SlideShowScreenSaver
             this.CBBlurredBackground.Checked   += CBBlurredBackground_Changed;
             this.CBBlurredBackground.Unchecked += CBBlurredBackground_Changed;
 
+            this.CBMirroredBlur.IsChecked = this.Settings.MirroredBlur;
+            this.CBMirroredBlur.IsEnabled = this.Settings.BlurredBackground;  // it's a variant of the blurred background
+            this.CBMirroredBlur.Checked   += CBMirroredBlur_Changed;
+            this.CBMirroredBlur.Unchecked += CBMirroredBlur_Changed;
+
             this.CBConfirmExit.IsChecked = this.Settings.ConfirmExit;
             this.CBConfirmExit.Checked   += CBConfirmExit_Changed;
             this.CBConfirmExit.Unchecked += CBConfirmExit_Changed;
@@ -73,6 +78,12 @@ namespace SlideShowScreenSaver
         private void CBBlurredBackground_Changed(object sender, RoutedEventArgs e)
         {
             this.Settings.BlurredBackground = this.CBBlurredBackground.IsChecked == true;
+            this.CBMirroredBlur.IsEnabled = this.CBBlurredBackground.IsChecked == true;
+        }
+
+        private void CBMirroredBlur_Changed(object sender, RoutedEventArgs e)
+        {
+            this.Settings.MirroredBlur = this.CBMirroredBlur.IsChecked == true;
         }
 
         private void CBConfirmExit_Changed(object sender, RoutedEventArgs e)

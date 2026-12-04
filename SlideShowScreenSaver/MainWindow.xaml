@@ -56,6 +56,13 @@
             </Image>
         </Border>
 
+        <!-- Mirrored blur (experimental setting): behind each photo, layers (built in code) showing the photo tiled as
+             mirror images in every direction, so at each edge the reflection meets the photo with no seam. The
+             reflection is sharp at the photo's edge and gets more blurred, and slightly darker, the further it is
+             from the photo. Each grid follows its photo's opacity, visibility and Ken Burns zoom and pan. -->
+        <Grid x:Name="Mirror1" Visibility="Collapsed" IsHitTestVisible="False" RenderTransformOrigin="0.5,0.5" />
+        <Grid x:Name="Mirror2" Visibility="Collapsed" IsHitTestVisible="False" RenderTransformOrigin="0.5,0.5" />
+
         <!--The two images that will hold the slides as they are generated, where animation occurs between them -->
         <Image x:Name="Image1" Stretch="Uniform"  Width="{Binding Path=ActualWidth, ElementName=RootContainer}" Height="{Binding Path=ActualHeight, ElementName=RootContainer}"  RenderTransformOrigin="0.5,0.5" >
                 <Image.RenderTransform>
@@ -109,6 +116,19 @@
                 Background="#C0000000" CornerRadius="8" Padding="20,10"
                 Visibility="Collapsed" IsHitTestVisible="False">
             <TextBlock x:Name="ExitNoticeText" Foreground="White" FontFamily="Segoe UI" FontSize="26" />
+        </Border>
+
+        <!-- Help (? key): a summary of the shortcut keys, filled in code. Shown for HelpSeconds or until ? is pressed again. -->
+        <Border x:Name="HelpOverlay"
+                HorizontalAlignment="Center" VerticalAlignment="Center"
+                Background="#D0000000" CornerRadius="10" Padding="30,20"
+                Visibility="Collapsed" IsHitTestVisible="False">
+            <Grid x:Name="HelpGrid">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+            </Grid>
         </Border>
     </Grid>
 </Window>

@@ -10,10 +10,12 @@
         ShowInTaskbar="False"
         WindowStartupLocation="CenterOwner"
         SizeToContent="WidthAndHeight">
-    <Grid Margin="10">
+    <!-- Fixed width, so the dialog isn't cramped; the extra space goes to the left (label) column, keeping the
+         buttons and sliders in the right column compact -->
+    <Grid Margin="10" Width="640">
         <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
             <ColumnDefinition Width="Auto" />
-            <ColumnDefinition />
         </Grid.ColumnDefinitions>
 
         <Grid.RowDefinitions>
@@ -76,6 +78,8 @@
             <TextBlock Margin="38,2,5,0" Foreground="DimGray">Slowly zooms and pans each photo</TextBlock>
             <CheckBox Name="CBBlurredBackground" Margin="20,6,5,0" Content="Blurred background" />
             <TextBlock Margin="38,2,5,0" Foreground="DimGray">Fills the empty space around a photo with a blurred copy of it</TextBlock>
+            <CheckBox Name="CBMirroredBlur" Margin="38,6,5,0" Content="Mirrored edges (experimental)" />
+            <TextBlock Margin="56,2,5,0" Foreground="DimGray">Mirrors the photo at its edges, sharp at first and then blurred</TextBlock>
         </StackPanel>
 
         <Separator Grid.Row="6" Grid.Column="0" Grid.ColumnSpan="2" Margin="5,5,5,5"/>
@@ -147,14 +151,14 @@
         <GroupBox Header="Exiting" Grid.Row="11" Grid.Column="0" Grid.ColumnSpan="2" Margin="0,5,0,5">
             <StackPanel Margin="4,4">
                 <CheckBox Name="CBConfirmExit" Content="Confirm before exiting" />
-                <TextBlock Margin="20,4,0,0" Width="360" HorizontalAlignment="Left" TextWrapping="Wrap" Foreground="DimGray">
+                <TextBlock Margin="20,4,0,0" Width="580" HorizontalAlignment="Left" TextWrapping="Wrap" Foreground="DimGray">
                     Press a key or mouse button twice within 4 seconds to exit.
                 </TextBlock>
             </StackPanel>
         </GroupBox>
 
         <!-- Documentation -->
-        <FlowDocumentScrollViewer Grid.Row="12" Grid.Column="0" Grid.ColumnSpan="2" Margin="-13,-10,0,0" Width="400" VerticalScrollBarVisibility="Hidden">
+        <FlowDocumentScrollViewer Grid.Row="12" Grid.Column="0" Grid.ColumnSpan="2" Margin="-13,-10,0,0" Width="653" VerticalScrollBarVisibility="Hidden">
             <FlowDocument FontFamily="SegoeUI" FontSize="12" >
                 <Paragraph Margin="0,0,0,0">
                     <Bold>What it does</Bold>
@@ -199,6 +203,24 @@
                         <Paragraph>
                             <Bold>M:</Bold>
                             play only the current photo's folder / return to all
+                        </Paragraph>
+                    </ListItem>
+                    <ListItem>
+                        <Paragraph>
+                            <Bold>B:</Bold>
+                            turn the blurred background on / off
+                        </Paragraph>
+                    </ListItem>
+                    <ListItem>
+                        <Paragraph>
+                            <Bold>K:</Bold>
+                            turn the Ken Burns effect on / off
+                        </Paragraph>
+                    </ListItem>
+                    <ListItem>
+                        <Paragraph>
+                            <Bold>?:</Bold>
+                            show / hide a summary of these shortcuts
                         </Paragraph>
                     </ListItem>
                     <ListItem>

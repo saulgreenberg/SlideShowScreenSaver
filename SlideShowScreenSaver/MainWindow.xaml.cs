@@ -46,6 +46,10 @@ namespace SlideShowScreenSaver
         private bool ExitIsPending;
         private static SoundPlayer? ExitBeep;
 
+        // Help (? key): the shortcut summary is shown for this long, or until ? is pressed again
+        private const int HelpSeconds = 8;
+        private readonly DispatcherTimer TimerHideHelp;
+
         private string? CurrentSlidePath;
 
         private static readonly string[] TransitionEffects = new[] { "Fade" };
@@ -73,11 +77,48 @@ namespace SlideShowScreenSaver
 
         // Ken Burns effect (setting): how far a photo zooms, and how long beyond the slide time it keeps moving,
         // so it is still moving while it fades out
-        private readonly bool KenBurns;
+        private bool KenBurns;   // toggled by K
         private const double KenBurnsZoom = 1.15;
         private const double KenBurnsExtraSeconds = 1.5;
         // Each image's running zoom and pan clocks, kept so pausing the slide show can freeze the motion
         private readonly Dictionary<Image, AnimationClock[]> KenBurnsClocks = new();
+
+        // Mirrored blur (experimental setting). Behind each photo, bottom to top: blur levels from heaviest to lightest,
+        // then the sharp reflection, then a black shade. Each layer above the heaviest blur fades out with distance from
+        // the photo, revealing the more blurred one below, so the blur increases the further from the photo.
+        // Distances are fractions of the screen's smaller side.
+        private bool MirroredBlur;                 // mirrored blur is showing now
+        private readonly bool MirroredBlurSetting;  // the setting: B shows mirrored blur if on, else the plain blurred copy
+        private bool BlurredBackgroundOn;
+        private readonly Grid[] MirrorLayers;
+        private readonly Border[] BlurBacks;
+        private readonly Image[] BlurImages;
+        private readonly MirrorLayerSet?[] MirrorLayerSets = new MirrorLayerSet?[2];
+        private const double MirrorOverhang = 80;          // how far the layers extend past each screen edge, so blurs' soft edges are off screen
+        private const double MirrorSharpFraction = 0.08;   // the sharp reflection has faded out by here
+        private const double MirrorShadeFraction = 0.30;   // the reflections darken gradually up to here...
+        private const double MirrorShadeMax = 0.45;        // ...to this darkness (0 = not at all, 1 = black)
+
+        // Blur levels, lightest first. Each starts from a shrunken copy of the photo (cheaply blurry when stretched back
+        // up) and adds a moderate blur to smooth it. FadeOut: where the level has faded out, revealing the next one;
+        // the last (heaviest) level never fades.
+        private static readonly (double Shrink, double BlurRadius, double FadeOut)[] MirrorBlurLevels =
+        {
+            (1 / 4.0,  10, 0.25),
+            (1 / 16.0, 20, 0.50),
+            (1 / 48.0, 30, double.PositiveInfinity)
+        };
+
+        // The layers behind one photo
+        private sealed class MirrorLayerSet
+        {
+            public required System.Windows.Shapes.Rectangle[] Blurred;   // lightest first, as MirrorBlurLevels
+            public required System.Windows.Shapes.Rectangle Sharp;
+            public required System.Windows.Shapes.Rectangle Shade;
+        }
+
+        // Cross-fade length when stepping with the arrow keys (timed slide changes use 0.75 s)
+        private const double ArrowFadeSeconds = 0.25;
 
         private readonly Image[] ImageControls;
         private int CurrentCtrlIndex;
@@ -122,13 +163,6 @@ namespace SlideShowScreenSaver
             this.TransitionType = TransitionEffects[this.TransitionEffectIndex];
             this.ImageControls = new[] { Image1, Image2 };
 
-            // Blurred background: each blurred copy shows its photo's image and fades and hides with it
-            if (this.Settings.BlurredBackground)
-            {
-                BindBlurredBackground(BlurBack1, BlurImage1, Image1);
-                BindBlurredBackground(BlurBack2, BlurImage2, Image2);
-            }
-
             // Ken Burns effect: each image gets a zoom and a pan transform (about its centre) to animate
             this.KenBurns = this.Settings.KenBurns;
             foreach (Image image in this.ImageControls)
@@ -139,6 +173,19 @@ namespace SlideShowScreenSaver
                 image.RenderTransformOrigin = new Point(0.5, 0.5);
                 image.RenderTransform = transforms;
             }
+
+            // Blurred background (toggled by B): either mirrored blur (experimental), or a blurred copy of each photo
+            this.MirrorLayers = new[] { Mirror1, Mirror2 };
+            this.BlurBacks = new[] { BlurBack1, BlurBack2 };
+            this.BlurImages = new[] { BlurImage1, BlurImage2 };
+            this.MirroredBlurSetting = this.Settings.MirroredBlur;
+            SetBlurredBackground(this.Settings.BlurredBackground);
+            // Recompute where the photos sit, for mirrored blur, when the screen area's size is known or changes
+            this.RootContainer.SizeChanged += (_, _) =>
+            {
+                for (int i = 0; i < this.ImageControls.Length; i++)
+                    UpdateMirror(i);
+            };
 
             // Wire up the video player
             VideoPlayer.ControlsVisible         = false;   // screensaver defaults: AutoPlay=true, AutoRepeat=false
@@ -172,6 +219,9 @@ namespace SlideShowScreenSaver
                 Interval = TimeSpan.FromSeconds(ExitConfirmSeconds)
             };
             this.TimerExitConfirm.Tick += (_, _) => CancelPendingExit();
+
+            this.TimerHideHelp = new DispatcherTimer { Interval = TimeSpan.FromSeconds(HelpSeconds) };
+            this.TimerHideHelp.Tick += (_, _) => HideHelp();
             // Using the video controls (only reachable when paused on a video) cancels a pending exit.
             // Preview, as the controls may mark the click handled before it bubbles up.
             VideoPlayer.PreviewMouseDown += (_, _) => CancelPendingExit();
@@ -441,6 +491,8 @@ namespace SlideShowScreenSaver
             try
             {
                 int oldCtrlIndex = this.CurrentCtrlIndex;
+                // Arrow keys: a quicker cross-fade, so stepping through slides feels responsive
+                double fadeSpeed = direction == DirectionEnum.None ? 1 : 0.75 / ArrowFadeSeconds;
                 int historyListCount = this.HistoryList.Count;
 
                 this.CurrentCtrlIndex = (this.CurrentCtrlIndex + 1) % 2;
@@ -509,6 +561,7 @@ namespace SlideShowScreenSaver
                         return;
                     }
                     imgNew.Source = newSource;
+                    UpdateMirror(this.CurrentCtrlIndex);
                     StartKenBurns(imgNew);
 
                     if (_videoIsActive)
@@ -523,7 +576,7 @@ namespace SlideShowScreenSaver
 
                         this.DisplayText.Text = DisplayTextBasedOnSettings(this.Settings, this.CurrentSlidePath, !_isPaused);
 
-                        var duration = new Duration(TimeSpan.FromSeconds(0.75));
+                        var duration = new Duration(TimeSpan.FromSeconds(0.75 / fadeSpeed));
                         var fadeIn  = new DoubleAnimation(0, 1, duration);
                         var fadeOut = new DoubleAnimation(1, 0, duration);
 
@@ -551,7 +604,9 @@ namespace SlideShowScreenSaver
                         imgNew.Visibility = Visibility.Visible;
 
                         Storyboard? StboardFadeOut = (Resources[$"{TransitionType}Out"] as Storyboard)?.Clone();
-                        Storyboard? StboardFadeIn  = Resources[$"{TransitionType}In"]  as Storyboard;
+                        Storyboard? StboardFadeIn  = (Resources[$"{TransitionType}In"]  as Storyboard)?.Clone();
+                        if (StboardFadeOut != null) StboardFadeOut.SpeedRatio = fadeSpeed;
+                        if (StboardFadeIn != null) StboardFadeIn.SpeedRatio = fadeSpeed;
                         StboardFadeOut?.Begin(imgOld);
                         StboardFadeIn?.Begin(imgNew);
                     }
@@ -598,6 +653,97 @@ namespace SlideShowScreenSaver
             return null;
         }
 
+        // Turns the blurred background on or off (at startup from the setting, and by B). When on, it's mirrored blur
+        // if that setting is on, otherwise the plain blurred copy.
+        private void SetBlurredBackground(bool on)
+        {
+            this.BlurredBackgroundOn = on;
+            this.MirroredBlur = on && this.MirroredBlurSetting;
+            for (int i = 0; i < this.ImageControls.Length; i++)
+            {
+                Image photo = this.ImageControls[i];
+                Grid mirror = this.MirrorLayers[i];
+                Border blurBack = this.BlurBacks[i];
+
+                // Remove both kinds of background. Clearing a binding returns the property to its default
+                // (Visible), so hide the layers explicitly.
+                BindingOperations.ClearAllBindings(mirror);
+                mirror.Visibility = Visibility.Collapsed;
+                BindingOperations.ClearAllBindings(blurBack);
+                BindingOperations.ClearBinding(this.BlurImages[i], Image.SourceProperty);
+                blurBack.Visibility = Visibility.Collapsed;
+                photo.ClearValue(UIElement.OpacityMaskProperty);
+
+                if (this.MirroredBlur)
+                {
+                    this.MirrorLayerSets[i] ??= BuildMirrorLayers(mirror);
+                    // The mirror's sharp layer already draws the photo itself (unmirrored, fully shown over the photo's
+                    // area), so the photo control is made to draw nothing. Each slide is then one picture, photo plus
+                    // reflections, fading as a unit; with the photo drawn on top, the old photo's edges showed as lines
+                    // across the new slide during a cross-fade. The photo control stays, as its opacity, visibility and
+                    // transform still drive the mirror.
+                    photo.OpacityMask = Brushes.Transparent;
+                    SetMirrorCache(mirror);
+                    mirror.SetBinding(UIElement.OpacityProperty, new Binding(nameof(UIElement.Opacity)) { Source = photo });
+                    mirror.SetBinding(UIElement.VisibilityProperty, new Binding(nameof(UIElement.Visibility)) { Source = photo });
+                    // Same zoom and pan as the photo (both fill the screen and zoom about its centre), so the
+                    // reflections stay aligned with its edges while it moves
+                    mirror.RenderTransform = photo.RenderTransform;
+                    UpdateMirror(i);
+                }
+                else if (on)
+                {
+                    BindBlurredBackground(blurBack, this.BlurImages[i], photo);
+                }
+            }
+        }
+
+        // Draw a mirror's layers (with their blurs) once into a cached picture, which fades and moves as is; otherwise
+        // every frame of a fade re-runs several full-screen blurs, which stutters on a 4K screen. With Ken Burns,
+        // cache at its zoom, so the photo stays sharp when zoomed in.
+        private void SetMirrorCache(Grid mirror)
+        {
+            mirror.CacheMode = new BitmapCache
+            {
+                RenderAtScale = this.KenBurns ? KenBurnsZoom : 1,
+                EnableClearType = false,
+                SnapsToDevicePixels = false
+            };
+        }
+
+        // B: turns the blurred background on or off, now and in the settings
+        private void ToggleBlurredBackground()
+        {
+            bool on = !this.BlurredBackgroundOn;
+            SetBlurredBackground(on);
+            this.Settings.BlurredBackground = on;
+            ShowNotice("Blurred background: " + (on ? "on" : "off"));
+        }
+
+        // K: turns Ken Burns on or off, now and in the settings. Turning it on starts it on the photo showing (zooming in,
+        // so it doesn't jump); turning it off stops the motion where it is, and later photos don't move.
+        private void ToggleKenBurns()
+        {
+            this.KenBurns = !this.KenBurns;
+            this.Settings.KenBurns = this.KenBurns;
+            if (this.KenBurns)
+            {
+                if (!_videoIsActive)
+                    StartKenBurns(this.ImageControls[this.CurrentCtrlIndex], zoomInOnly: true);
+            }
+            else
+            {
+                SetKenBurnsPaused(true);
+                this.KenBurnsClocks.Clear();   // so resuming the slide show doesn't restart them
+            }
+            if (this.MirroredBlur)
+            {
+                foreach (Grid mirror in this.MirrorLayers)
+                    SetMirrorCache(mirror);
+            }
+            ShowNotice("Ken Burns: " + (this.KenBurns ? "on" : "off"));
+        }
+
         // Makes a blurred background layer follow its photo: the same image, and the photo's opacity (including
         // its fade animations) and visibility
         private static void BindBlurredBackground(Border background, Image blurredImage, Image photo)
@@ -607,10 +753,141 @@ namespace SlideShowScreenSaver
             background.SetBinding(UIElement.VisibilityProperty, new Binding(nameof(UIElement.Visibility)) { Source = photo });
         }
 
+        // Mirrored blur: creates the layers in a mirror grid, bottom to top: blur levels heaviest first, sharp, shade
+        private static MirrorLayerSet BuildMirrorLayers(Grid mirror)
+        {
+            System.Windows.Shapes.Rectangle NewLayer() => new() { Margin = new Thickness(-MirrorOverhang) };
+            var blurred = new System.Windows.Shapes.Rectangle[MirrorBlurLevels.Length];
+            for (int level = MirrorBlurLevels.Length - 1; level >= 0; level--)
+            {
+                blurred[level] = NewLayer();
+                blurred[level].Effect = new System.Windows.Media.Effects.BlurEffect
+                {
+                    Radius = MirrorBlurLevels[level].BlurRadius,
+                    KernelType = System.Windows.Media.Effects.KernelType.Gaussian,
+                    RenderingBias = System.Windows.Media.Effects.RenderingBias.Performance
+                };
+                mirror.Children.Add(blurred[level]);
+            }
+            var layers = new MirrorLayerSet { Blurred = blurred, Sharp = NewLayer(), Shade = NewLayer() };
+            layers.Shade.Fill = Brushes.Black;
+            mirror.Children.Add(layers.Sharp);
+            mirror.Children.Add(layers.Shade);
+            return layers;
+        }
+
+        // Mirrored blur: fills the layers behind photo [index] with the photo tiled as mirror images in every direction,
+        // lined up with where the photo sits on screen (centred, scaled to fit), so each reflection meets the photo's
+        // edge exactly. Masks fade each layer with distance from the photo's edges, on whichever axis has empty space
+        // (a scaled-to-fit photo leaves space either at the sides or at the top and bottom).
+        private void UpdateMirror(int index)
+        {
+            if (!this.MirroredBlur || this.MirrorLayerSets[index] is not MirrorLayerSet layers) return;
+            if (this.ImageControls[index].Source is not BitmapSource source || source.Width <= 0 || source.Height <= 0) return;
+            double width = this.RootContainer.ActualWidth;
+            double height = this.RootContainer.ActualHeight;
+            if (width <= 0 || height <= 0) return;  // not laid out yet; SizeChanged calls this again
+
+            // Where the photo sits, in the rectangles' coordinates (they extend MirrorOverhang past each screen edge)
+            double scale = Math.Min(width / source.Width, height / source.Height);
+            double photoWidth = source.Width * scale;
+            double photoHeight = source.Height * scale;
+            double left = (width - photoWidth) / 2 + MirrorOverhang;
+            double top = (height - photoHeight) / 2 + MirrorOverhang;
+            var photoRect = new Rect(left, top, photoWidth, photoHeight);
+
+            ImageBrush MakeMirrorBrush(BitmapSource image)
+            {
+                var brush = new ImageBrush(image)
+                {
+                    TileMode = TileMode.FlipXY,
+                    Stretch = Stretch.Fill,
+                    Viewport = photoRect,
+                    ViewportUnits = BrushMappingMode.Absolute
+                };
+                brush.Freeze();
+                return brush;
+            }
+
+            // Masks along whichever axis has empty space, as a function of distance outward from the photo's edges
+            bool spaceAtSides = photoWidth < width - 1;
+            double length = spaceAtSides ? width + 2 * MirrorOverhang : height + 2 * MirrorOverhang;
+            double start = (spaceAtSides ? left : top) / length;
+            double end = (spaceAtSides ? left + photoWidth : top + photoHeight) / length;
+            double screenSide = Math.Min(width, height);
+            LinearGradientBrush Mask(params (double Distance, double Opacity)[] profile) =>
+                MakeEdgeMask(spaceAtSides, start, end, length, profile);
+
+            // Sharp reflection: fully shown at the photo's edge, then easing out over 'sharp', revealing the lightest blur
+            double sharp = MirrorSharpFraction * screenSide;
+            layers.Sharp.Fill = MakeMirrorBrush(source);
+            layers.Sharp.OpacityMask = Mask((0, 1.0), (0.25 * sharp, 0.75), (0.6 * sharp, 0.3), (sharp, 0.0));
+
+            // Blur levels: each from a shrunken copy (each shrunk from the previous, which is cheaper than from the
+            // full photo). A level is fully shown up to where the level above it has faded out, then fades out itself,
+            // revealing the next, more blurred, level; the heaviest has no mask.
+            BitmapSource shrunk = source;
+            double shrunkSoFar = 1;
+            double fadeStart = sharp;
+            for (int level = 0; level < MirrorBlurLevels.Length; level++)
+            {
+                (double shrink, _, double fadeOutFraction) = MirrorBlurLevels[level];
+                shrunk = Shrink(shrunk, shrink / shrunkSoFar);
+                shrunkSoFar = shrink;
+                layers.Blurred[level].Fill = MakeMirrorBrush(shrunk);
+                if (double.IsPositiveInfinity(fadeOutFraction))
+                {
+                    layers.Blurred[level].OpacityMask = null;
+                }
+                else
+                {
+                    double fadeOut = fadeOutFraction * screenSide;
+                    layers.Blurred[level].OpacityMask = Mask((0, 1.0), (fadeStart, 1.0), (fadeOut, 0.0));
+                    fadeStart = fadeOut;
+                }
+            }
+
+            // Shade: none at the photo's edge, darkening gradually to MirrorShadeMax over 'shade'
+            double shade = MirrorShadeFraction * screenSide;
+            layers.Shade.OpacityMask = Mask((0, 0.0), (0.5 * shade, 0.35 * MirrorShadeMax), (shade, MirrorShadeMax));
+        }
+
+        // A smaller copy of an image (scaled by 'factor', but at least a few pixels across), decoded once so drawing it is cheap
+        private static BitmapSource Shrink(BitmapSource image, double factor)
+        {
+            factor = Math.Max(factor, 8.0 / Math.Min(image.PixelWidth, image.PixelHeight));
+            if (factor >= 1) return image;
+            var cached = new CachedBitmap(new TransformedBitmap(image, new ScaleTransform(factor, factor)),
+                BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
+            cached.Freeze();
+            return cached;
+        }
+
+        // An opacity mask that is the same on both sides of the photo: 'profile' gives the opacity at distances
+        // (in pixels) outward from the photo's edges; between the edges (under the photo) it's the opacity at 0.
+        // start/end are the photo's edges, and length the masked rectangle's length, along the axis with space.
+        private static LinearGradientBrush MakeEdgeMask(bool horizontal, double start, double end, double length,
+            params (double Distance, double Opacity)[] profile)
+        {
+            static Color Alpha(double opacity) => Color.FromArgb((byte)Math.Round(255 * opacity), 0, 0, 0);
+            var mask = new LinearGradientBrush
+            {
+                StartPoint = new Point(0, 0),
+                EndPoint = horizontal ? new Point(1, 0) : new Point(0, 1)
+            };
+            // Before the photo, farthest first; then after it, nearest first, so the offsets increase
+            foreach ((double distance, double opacity) in profile.Reverse())
+                mask.GradientStops.Add(new GradientStop(Alpha(opacity), Math.Max(0, start - distance / length)));
+            foreach ((double distance, double opacity) in profile)
+                mask.GradientStops.Add(new GradientStop(Alpha(opacity), Math.Min(1, end + distance / length)));
+            mask.Freeze();
+            return mask;
+        }
+
         // Starts the Ken Burns effect on a newly shown photo: a slow zoom in or out, combined with a pan in a random
         // direction, lasting the slide's time. The pan never exceeds what the zoom adds, so a photo that fills the
         // screen never shows its edges. With the setting off, this just resets any earlier zoom and pan.
-        private void StartKenBurns(Image image)
+        private void StartKenBurns(Image image, bool zoomInOnly = false)
         {
             if (image.RenderTransform is not TransformGroup group ||
                 group.Children[0] is not ScaleTransform scale ||
@@ -635,7 +912,8 @@ namespace SlideShowScreenSaver
             double panY = Math.Sin(angle) * (KenBurnsZoom - 1) / 2 * this.RootContainer.ActualHeight * 0.9;
 
             // Zoom in while panning away from the centre, or zoom out while panning back to it
-            bool zoomIn = this.Random.Next(2) == 0;
+            // (A photo already on screen when K turns this on must zoom in: zooming out would start with a jump)
+            bool zoomIn = zoomInOnly || this.Random.Next(2) == 0;
             var duration = new Duration(TimeSpan.FromSeconds(this.Settings.Timing + KenBurnsExtraSeconds));
             AnimationClock zoomClock = (zoomIn
                 ? new DoubleAnimation(1, KenBurnsZoom, duration)
@@ -913,13 +1191,87 @@ namespace SlideShowScreenSaver
             this.TimerExitConfirm.Start();
             PlayExitBeep();
 
-            this.ExitNoticeText.Text = "To exit, press a key or click again";
+            ShowNotice("To exit, press a key or click again", ExitConfirmSeconds);
+        }
+
+        // ?: shows the shortcut summary, or hides it if it's showing
+        private void ToggleHelp()
+        {
+            if (this.HelpOverlay.Visibility == Visibility.Visible)
+                HideHelp();
+            else
+                ShowHelp();
+        }
+
+        private void ShowHelp()
+        {
+            (string Keys, string Action)[] shortcuts =
+            {
+                ("Space", "Pause / resume the slide show"),
+                ("← / →", "Previous / next slide"),
+                ("M", "Play only this photo's folder / return to all"),
+                ("B", "Blurred background on / off"),
+                ("K", "Ken Burns effect on / off"),
+                ("?", "Show / hide this help"),
+                ("Esc", "Exit"),
+                ("Any other key or click", this.ConfirmExit ? "Exit (press twice)" : "Exit")
+            };
+
+            // Sized from the display text's font size, so it suits the screen
+            double fontSize = Math.Max(16, this.Settings.DisplayFontSize * 0.8);
+            this.HelpGrid.Children.Clear();
+            this.HelpGrid.RowDefinitions.Clear();
+            AddHelpRow("Shortcut keys", "", bold: true);
+            foreach ((string keys, string action) in shortcuts)
+                AddHelpRow(keys, action, bold: false);
+
+            void AddHelpRow(string keys, string action, bool bold)
+            {
+                int row = this.HelpGrid.RowDefinitions.Count;
+                this.HelpGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                var keyText = new TextBlock
+                {
+                    Text = keys, Foreground = Brushes.Gold, FontFamily = new FontFamily("Segoe UI"), FontSize = fontSize,
+                    FontWeight = FontWeights.Bold, Margin = new Thickness(0, 2, 30, bold ? 10 : 2)
+                };
+                var actionText = new TextBlock
+                {
+                    Text = action, Foreground = Brushes.White, FontFamily = new FontFamily("Segoe UI"), FontSize = fontSize,
+                    Margin = new Thickness(0, 2, 0, 2)
+                };
+                if (bold)
+                {
+                    keyText.Foreground = Brushes.White;
+                    Grid.SetColumnSpan(keyText, 2);
+                }
+                Grid.SetRow(keyText, row);
+                Grid.SetRow(actionText, row);
+                Grid.SetColumn(actionText, 1);
+                this.HelpGrid.Children.Add(keyText);
+                if (!bold) this.HelpGrid.Children.Add(actionText);
+            }
+
+            this.HelpOverlay.Visibility = Visibility.Visible;
+            this.TimerHideHelp.Stop();
+            this.TimerHideHelp.Start();
+        }
+
+        private void HideHelp()
+        {
+            this.TimerHideHelp.Stop();
+            this.HelpOverlay.Visibility = Visibility.Collapsed;
+        }
+
+        // Shows a short notice at the bottom centre: fully visible for a second, then fading away over the rest of
+        // 'seconds'. Used for the exit confirmation and for the B and K toggles.
+        private void ShowNotice(string text, double seconds = 2)
+        {
+            this.ExitNoticeText.Text = text;
             this.ExitNotice.Visibility = Visibility.Visible;
-            // Fully visible for a second, then fade away over the rest of the confirm time
-            var fade = new DoubleAnimationUsingKeyFrames { Duration = TimeSpan.FromSeconds(ExitConfirmSeconds) };
+            var fade = new DoubleAnimationUsingKeyFrames { Duration = TimeSpan.FromSeconds(seconds) };
             fade.KeyFrames.Add(new DiscreteDoubleKeyFrame(1, KeyTime.FromTimeSpan(TimeSpan.Zero)));
             fade.KeyFrames.Add(new LinearDoubleKeyFrame(1, KeyTime.FromTimeSpan(TimeSpan.FromSeconds(1))));
-            fade.KeyFrames.Add(new LinearDoubleKeyFrame(0, KeyTime.FromTimeSpan(TimeSpan.FromSeconds(ExitConfirmSeconds))));
+            fade.KeyFrames.Add(new LinearDoubleKeyFrame(0, KeyTime.FromTimeSpan(TimeSpan.FromSeconds(seconds))));
             this.ExitNotice.BeginAnimation(UIElement.OpacityProperty, fade);
         }
 
@@ -995,7 +1347,14 @@ namespace SlideShowScreenSaver
             }
 
             // A shortcut key is obeyed as usual and cancels a pending exit
-            if (e.Key is Key.Space or Key.Left or Key.Right or Key.M)
+            // Shift on its own does nothing, so it can be held to type ? (and isn't taken as a press to exit)
+            if (e.Key is Key.LeftShift or Key.RightShift)
+            {
+                e.Handled = true;
+                return;
+            }
+
+            if (e.Key is Key.Space or Key.Left or Key.Right or Key.M or Key.B or Key.K or Key.OemQuestion)
                 CancelPendingExit();
 
             switch (e.Key)
@@ -1022,6 +1381,15 @@ namespace SlideShowScreenSaver
                     break;
                 case Key.M:
                     ToggleFolderMode();
+                    break;
+                case Key.B:
+                    if (!e.IsRepeat) ToggleBlurredBackground();
+                    break;
+                case Key.K:
+                    if (!e.IsRepeat) ToggleKenBurns();
+                    break;
+                case Key.OemQuestion:   // the ? / key, with or without Shift
+                    if (!e.IsRepeat) ToggleHelp();
                     break;
                 default:
                     e.Handled = true;

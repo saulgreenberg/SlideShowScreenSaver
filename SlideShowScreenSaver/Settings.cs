@@ -234,6 +234,23 @@ namespace SlideShowScreenSaver
                 registryKey.Write(BlurredBackgroundKey, value);
             }
         }
+
+        // Experimental, used only with BlurredBackground: instead of a blurred copy, the photo is mirrored at its
+        // edges into the empty space, sharp at the edge and quickly blurring, so there's no visible seam
+        public string MirroredBlurKey = "MirroredBlur";
+        public bool MirroredBlur
+        {
+            get
+            {
+                using RegistryKey registryKey = this.OpenRegistryKey();
+                return registryKey.GetBoolean(MirroredBlurKey, false);
+            }
+            set
+            {
+                using RegistryKey registryKey = this.OpenRegistryKey();
+                registryKey.Write(MirroredBlurKey, value);
+            }
+        }
         #endregion
 
         #region Constructors
