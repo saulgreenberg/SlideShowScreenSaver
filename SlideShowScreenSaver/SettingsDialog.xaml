@@ -28,6 +28,8 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
             <RowDefinition />
         </Grid.RowDefinitions>
 
@@ -38,42 +40,47 @@
             Grid.Row="0" Grid.Column="0"  FontWeight="Bold" Margin="0, 0,0,0" VerticalAlignment="Center">Photos folder</TextBlock>
         <StackPanel 
             Grid.Row="1" Grid.Column="0"  Orientation="Vertical" Margin="20, 0,5,10">
-            <TextBlock VerticalAlignment="Center" TextWrapping="Wrap">Select a folder containing image <LineBreak/>and/or video files</TextBlock>
-            <TextBlock Name="TextBlockCurrentPath" FontStyle="Italic" Margin="5,0,0,0" VerticalAlignment="Center"  ToolTip="{Binding RelativeSource={RelativeSource Self}, Path=Text}"/>
+            <TextBlock VerticalAlignment="Center" TextWrapping="Wrap">Select one or more folders containing <LineBreak/>image and/or video files</TextBlock>
+            <!-- Shows the folder's path, or "Multiple folders"; its tooltip lists every folder (set in code) -->
+            <TextBlock Name="TextBlockCurrentPath" FontStyle="Italic" Margin="5,0,0,0" VerticalAlignment="Center"/>
         </StackPanel>
         <Button 
-            Grid.Row="1" Grid.Column="1" Name="ButtonSelectFolder"  Content="Select folder"  Padding="5" Margin="10,0,10,0" VerticalContentAlignment="Center" Click="ButtonSelectFolder_OnClick"/>
+            Grid.Row="1" Grid.Column="1" Name="ButtonSelectFolder"  Content="Select folders"
+            ToolTip="Click a folder, or Ctrl+click several in the same location, then click Select Folder"  Padding="5" Margin="10,0,10,0" VerticalContentAlignment="Center" Click="ButtonSelectFolder_OnClick"/>
 
         <Separator Grid.Row="2" Grid.Column="0" Grid.ColumnSpan="2" Margin="5,5,5,5"/>
 
-        <!--Select slide show timing-->
-        <StackPanel 
-            Grid.Row="3" Grid.Column="0" Orientation="Vertical" Margin="0, 0,0,10">
-            <TextBlock FontWeight="Bold">Slide show timing</TextBlock>
-            <StackPanel Orientation="Horizontal" Margin="20, 2,5,10">
-                <TextBlock>Switch slide every</TextBlock>
-                <TextBlock Padding="5,0,5,0" TextAlignment="Right" Text="{Binding ElementName=SliderTiming,Path=Value}"/>
-                <TextBlock Padding="0,0,5,0"> seconds</TextBlock>
-            </StackPanel>
-            <CheckBox Name="CBKenBurns" Margin="20,0,5,0" Content="Ken Burns effect"
-                      ToolTip="Slowly zooms and pans each photo while it is shown (not videos)" />
-            <TextBlock Margin="38,2,5,0" Foreground="DimGray">Slowly zooms and pans each photo</TextBlock>
+        <!--Select slide show timing: heading; then the timing text and its slider in one row, so they line up;
+            then the Ken Burns option-->
+        <TextBlock
+            Grid.Row="3" Grid.Column="0" FontWeight="Bold">Slide show timing</TextBlock>
+        <StackPanel
+            Grid.Row="4" Grid.Column="0" Orientation="Horizontal" Margin="20,2,5,2" VerticalAlignment="Center">
+            <TextBlock>Switch slide every</TextBlock>
+            <TextBlock Padding="5,0,5,0" TextAlignment="Right" Text="{Binding ElementName=SliderTiming,Path=Value}"/>
+            <TextBlock Padding="0,0,5,0"> seconds</TextBlock>
         </StackPanel>
 
-
         <Slider Name="SliderTiming" 
-                Grid.Row="3" Grid.Column="1" 
-                Width="150" Margin="0, 10,0,10" VerticalAlignment="Center"
+                Grid.Row="4" Grid.Column="1" 
+                Width="150" Margin="0,2,0,2" VerticalAlignment="Center"
                 Minimum="1" Maximum="10" Value="3"
                 IsSnapToTickEnabled="True"
                 TickFrequency="1"  
         />
 
-        <Separator Grid.Row="4" Grid.Column="0" Grid.ColumnSpan="2" Margin="5,5,5,5"/>
+        <StackPanel
+            Grid.Row="5" Grid.Column="0" Grid.ColumnSpan="2" Orientation="Vertical" Margin="0,6,0,10">
+            <CheckBox Name="CBKenBurns" Margin="20,0,5,0" Content="Ken Burns effect"
+                      ToolTip="Slowly zooms and pans each photo while it is shown (not videos)" />
+            <TextBlock Margin="38,2,5,0" Foreground="DimGray">Slowly zooms and pans each photo</TextBlock>
+        </StackPanel>
+
+        <Separator Grid.Row="6" Grid.Column="0" Grid.ColumnSpan="2" Margin="5,5,5,5"/>
 
         <!--File name display-->
         <StackPanel 
-            Grid.Row="5" Grid.Column="0" Orientation="Vertical" Margin="0, 0,0,0">
+            Grid.Row="7" Grid.Column="0" Orientation="Vertical" Margin="0, 0,0,0">
             <TextBlock FontWeight="Bold">Display image name</TextBlock>
 
             <StackPanel 
@@ -87,7 +94,7 @@
 
         <!--Select Display font size-->
         <Slider Name="SliderDisplayFontSize" 
-                Grid.Row="5" Grid.Column="1" 
+                Grid.Row="7" Grid.Column="1" 
                 Width="150" Margin="0, 0,0,0" VerticalAlignment="Bottom"
                 Minimum="18" Maximum="48" Value="26"
                 IsSnapToTickEnabled="True"
@@ -95,11 +102,11 @@
         />
 
         <StackPanel
-            Grid.Row="6" Grid.Column="0" Orientation="Horizontal" Margin="20, 10,5,10">
+            Grid.Row="8" Grid.Column="0" Orientation="Horizontal" Margin="20, 10,5,10">
             <CheckBox Name="CBShowFileName" Content="Show the image's name as:"></CheckBox>
         </StackPanel>
 
-        <StackPanel Grid.Row="6" Grid.Column="1" Orientation="Vertical" Margin="10, 10,0,10" VerticalAlignment="Top">
+        <StackPanel Grid.Row="8" Grid.Column="1" Orientation="Vertical" Margin="10, 10,0,10" VerticalAlignment="Top">
             <RadioButton Name="RBFile" Content="File name " GroupName="FileDisplay" Checked="RBFileNaming_CheckChanged"/>
             <RadioButton Name="RBFolder" Content="Folder name " GroupName="FileDisplay"  Checked="RBFileNaming_CheckChanged"/>
             <RadioButton Name="RBFolderFile" Content="Folder/file name" GroupName="FileDisplay"  Checked="RBFileNaming_CheckChanged"/>
@@ -110,10 +117,10 @@
 
 
 
-        <Separator Grid.Row="7" Grid.Column="0" Grid.ColumnSpan="2" Margin="5,5,5,5"/>
+        <Separator Grid.Row="9" Grid.Column="0" Grid.ColumnSpan="2" Margin="5,5,5,5"/>
 
         <!-- Videos GroupBox -->
-        <GroupBox Header="Videos" Grid.Row="8" Grid.Column="0" Grid.ColumnSpan="2" Margin="0,5,0,5">
+        <GroupBox Header="Videos" Grid.Row="10" Grid.Column="0" Grid.ColumnSpan="2" Margin="0,5,0,5">
             <StackPanel Margin="4,4">
 
                 <CheckBox Name="CBIncludeVideos" Content="Include videos in the slide show" />
@@ -135,7 +142,7 @@
         </GroupBox>
 
         <!-- Exiting GroupBox -->
-        <GroupBox Header="Exiting" Grid.Row="9" Grid.Column="0" Grid.ColumnSpan="2" Margin="0,5,0,5">
+        <GroupBox Header="Exiting" Grid.Row="11" Grid.Column="0" Grid.ColumnSpan="2" Margin="0,5,0,5">
             <StackPanel Margin="4,4">
                 <CheckBox Name="CBConfirmExit" Content="Confirm before exiting" />
                 <TextBlock Margin="20,4,0,0" Width="360" HorizontalAlignment="Left" TextWrapping="Wrap" Foreground="DimGray">
@@ -145,7 +152,7 @@
         </GroupBox>
 
         <!-- Documentation -->
-        <FlowDocumentScrollViewer Grid.Row="10" Grid.Column="0" Grid.ColumnSpan="2" Margin="-13,-10,0,0" Width="400" VerticalScrollBarVisibility="Hidden">
+        <FlowDocumentScrollViewer Grid.Row="12" Grid.Column="0" Grid.ColumnSpan="2" Margin="-13,-10,0,0" Width="400" VerticalScrollBarVisibility="Hidden">
             <FlowDocument FontFamily="SegoeUI" FontSize="12" >
                 <Paragraph Margin="0,0,0,0">
                     <Bold>What it does</Bold>
@@ -217,7 +224,7 @@
 
         <!-- Accept or Cancel -->
         <StackPanel
-            Grid.Row="11" Grid.Column="0" Grid.ColumnSpan="2" Orientation="Horizontal" HorizontalAlignment="Right">
+            Grid.Row="13" Grid.Column="0" Grid.ColumnSpan="2" Orientation="Horizontal" HorizontalAlignment="Right">
             <Button Click="OkButton_Click" Margin="0,10,0,0" Padding="10" IsDefault="True" VerticalAlignment="Center">Done</Button>
         </StackPanel>
     </Grid>

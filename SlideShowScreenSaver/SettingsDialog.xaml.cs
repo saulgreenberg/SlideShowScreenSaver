@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using Microsoft.WindowsAPICodePack.Dialogs;
@@ -19,7 +20,7 @@ namespace SlideShowScreenSaver
             this.Settings = settings;
             this.SliderTiming.Value = this.Settings.Timing;
             this.SliderDisplayFontSize.Value = this.Settings.DisplayFontSize;
-            this.TextBlockCurrentPath.Text = this.Settings.PhotoFolder;
+            this.ShowSelectedFolders(this.Settings.PhotoFolders);
 
             this.CBShowFileName.IsChecked = this.Settings.ShowFileName;
             this.CBShowFileName.Checked += CBShowFileName_CheckChanged;
@@ -100,34 +101,44 @@ namespace SlideShowScreenSaver
         
         private void ButtonSelectFolder_OnClick(object sender, RoutedEventArgs e)
         {
-            if (TryGetFolderFromUserUsingOpenFileDialog("Select a folder with photos in it", this.Settings.PhotoFolder,
-                out string path))
+            // Open the dialog in the (first) currently selected folder
+            string[] current = this.Settings.PhotoFolders;
+            string initialFolder = current.Length > 0 ? current[0] : Environment.GetFolderPath(Environment.SpecialFolder.MyPictures);
+            if (TryGetFoldersFromUserUsingOpenFileDialog("Select one or more folders with photos in them (Ctrl+click to select several)",
+                initialFolder, out string[] paths))
             {
-
-                this.Settings.PhotoFolder = path;
-                this.TextBlockCurrentPath.Text = path;
+                this.Settings.PhotoFolders = paths;
+                this.ShowSelectedFolders(paths);
             }
         }
 
-        // Prompt the user for a folder location via an an open file dialog. 
-        // returns true/false. If true returns the selected path
-        public static bool TryGetFolderFromUserUsingOpenFileDialog(string title, string initialFolder, out string selectedFolderPath)
+        // Shows the selected folder's path, or "Multiple folders" when there are several;
+        // either way the tooltip lists every folder, one per line
+        private void ShowSelectedFolders(string[] folders)
         {
-            selectedFolderPath = string.Empty;
+            this.TextBlockCurrentPath.Text = folders.Length > 1 ? "Multiple folders" : string.Join("", folders);
+            this.TextBlockCurrentPath.ToolTip = folders.Length > 0 ? string.Join(Environment.NewLine, folders) : null;
+        }
+
+        // Prompt the user for one or more folders via an open file dialog.
+        // Returns true and the selected paths if the user chose at least one folder.
+        public static bool TryGetFoldersFromUserUsingOpenFileDialog(string title, string initialFolder, out string[] selectedFolderPaths)
+        {
+            selectedFolderPaths = Array.Empty<string>();
             using CommonOpenFileDialog folderSelectionDialog = new CommonOpenFileDialog()
             {
                 Title = title,
                 DefaultDirectory = initialFolder,
                 IsFolderPicker = true,
                 EnsurePathExists = false,
-                Multiselect = false
+                Multiselect = true
 
             };
             folderSelectionDialog.InitialDirectory = folderSelectionDialog.DefaultDirectory;
             if (folderSelectionDialog.ShowDialog() == CommonFileDialogResult.Ok)
             {
-                selectedFolderPath = folderSelectionDialog.FileName;
-                return true;
+                selectedFolderPaths = folderSelectionDialog.FileNames.ToArray();
+                return selectedFolderPaths.Length > 0;
             }
             return false;
         }

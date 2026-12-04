@@ -161,7 +161,7 @@ namespace SlideShowScreenSaver
                 // Preview pane: image-only set, loaded synchronously before showing.
                 // Use the list saved by the last full scan if there is one, as scanning a large folder is slow.
                 List<string> cachedList = ReadMediaListCache(this.Settings.PhotoFolder);
-                this.MediaPathsList = (cachedList.Count > 0 ? cachedList : LoadMediaFolder(this.Settings.PhotoFolder))
+                this.MediaPathsList = (cachedList.Count > 0 ? cachedList : LoadMediaFolders(this.Settings.PhotoFolders))
                     .Where(p => !IsVideoFile(p)).ToList();
                 this.DisplayText.FontSize = 8.0;
                 this.DisplayText.StrokeThickness = .2;
@@ -185,20 +185,25 @@ namespace SlideShowScreenSaver
         {
             if (this.IsPreviewMode) return;  // constructor already loaded and initialized
 
-            string path = this.Settings.PhotoFolder;
+            // The saved media list is labelled with the whole folder setting, so it is only reused for the same folders
+            string folderSetting = this.Settings.PhotoFolder;
+            string[] folders = this.Settings.PhotoFolders;
             bool includeVideos = this.Settings.IncludeVideos;
 
-            if (!Directory.Exists(path))
+            // Folders that no longer exist are skipped; stop only if none of them exist
+            if (!folders.Any(Directory.Exists))
             {
-                this.DisplayText.Text = "The specified folder does not exist: " + path;
+                this.DisplayText.Text = folders.Length == 1
+                    ? "The specified folder does not exist: " + folders[0]
+                    : "None of the specified folders exist: " + string.Join(", ", folders);
                 return;
             }
 
             this.DisplayText.Text = "Loading media…";
 
-            // Start straight away from the list saved by the last scan of this folder, if there is one.
+            // Start straight away from the list saved by the last scan of these folders, if there is one.
             // Files deleted since then are skipped when picked (see PickRandomExistingSlide).
-            List<string> cachedList = (await Task.Run(() => ReadMediaListCache(path)))
+            List<string> cachedList = (await Task.Run(() => ReadMediaListCache(folderSetting)))
                 .Where(f => includeVideos || !IsVideoFile(f))
                 .ToList();
             bool startedFromCache = cachedList.Count > 0;
@@ -215,8 +220,8 @@ namespace SlideShowScreenSaver
             {
                 scannedList = await Task.Run(() =>
                 {
-                    List<string> list = LoadMediaFolder(path).ToList();
-                    WriteMediaListCache(path, list);
+                    List<string> list = LoadMediaFolders(folders).ToList();
+                    WriteMediaListCache(folderSetting, list);
                     return list;
                 });
             }
@@ -272,13 +277,36 @@ namespace SlideShowScreenSaver
         {
             if (!this.MediaPathsList.Any())
             {
-                this.DisplayText.Text = "No images or videos found in: " + this.Settings.PhotoFolderKey;
+                this.DisplayText.Text = "No images or videos found in: " + PhotoFoldersText();
                 this.Stop();
             }
             else
             {
                 this.Start();
             }
+        }
+
+        // All photos and videos in the given folders and their sub-folders. A folder inside another selected folder
+        // is skipped, as the outer folder's scan already includes it, so no file appears twice.
+        private IEnumerable<string> LoadMediaFolders(IEnumerable<string> folders)
+        {
+            List<string> existing = folders
+                .Where(Directory.Exists)
+                .Select(f => Path.GetFullPath(f).TrimEnd('\\'))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            List<string> outermost = existing
+                .Where(f => !existing.Any(other =>
+                    other.Length < f.Length && f.StartsWith(other + "\\", StringComparison.OrdinalIgnoreCase)))
+                .ToList();
+            return outermost.SelectMany(LoadMediaFolder);
+        }
+
+        // Text naming the photo folders, for messages
+        private string PhotoFoldersText()
+        {
+            string[] folders = this.Settings.PhotoFolders;
+            return folders.Length == 1 ? folders[0] : "the selected folders";
         }
 
         private IEnumerable<string> LoadMediaFolder(string path)
@@ -388,7 +416,7 @@ namespace SlideShowScreenSaver
 
             if (!this.MediaPathsList.Any())
             {
-                this.DisplayText.Text = "No images or videos found in: " + this.Settings.PhotoFolderKey;
+                this.DisplayText.Text = "No images or videos found in: " + PhotoFoldersText();
                 this.Stop();
                 return;
             }
@@ -427,7 +455,7 @@ namespace SlideShowScreenSaver
                     string? slidePath = PickNextFolderModeSlide() ?? PickRandomExistingSlide();
                     if (slidePath == null)
                     {
-                        this.DisplayText.Text = "No images or videos found in: " + this.Settings.PhotoFolderKey;
+                        this.DisplayText.Text = "No images or videos found in: " + PhotoFoldersText();
                         this.Stop();
                         return;
                     }

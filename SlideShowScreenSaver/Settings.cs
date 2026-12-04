@@ -42,6 +42,15 @@ namespace SlideShowScreenSaver
             }
         }
 
+        // The photo folders. PhotoFolder holds them separated by '|' (a character a Windows path can't contain),
+        // so a single folder is stored exactly as before multiple folders were allowed.
+        public const char PhotoFolderSeparator = '|';
+        public string[] PhotoFolders
+        {
+            get => this.PhotoFolder.Split(PhotoFolderSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            set => this.PhotoFolder = string.Join(PhotoFolderSeparator, value);
+        }
+
         public string ShowFileNameKey = "ShowFileName";
         public bool ShowFileName
         {
