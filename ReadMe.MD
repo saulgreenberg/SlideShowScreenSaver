@@ -17,7 +17,7 @@ When the slide show is running:
 - users can skip forwards/backwards using the arrow keys
 - user-selected metadata fields are displayed (e.g., folder and/or file name) discreetly
 - optionally, photos slowly zoom and pan (the Ken Burns effect)
-- optionally, the empty space around a photo is filled with a blurred copy of it, or (experimental) with blurred mirror images of its edges
+- the empty space around a photo (e.g., at the sides of a portrait photo on a landscape screen) is filled with a blurred background that fades to dark grey at the screen's edges (both can be turned off)
 
 When the slide show is paused (space bar):
 - users can skip forwards/backwards using the arrow keys
@@ -27,7 +27,12 @@ When the slide show is paused (space bar):
      - choose one or more folders containing your desired images/videos (default is your Pictures folder). To choose several, Ctrl+click them in the folder picker; they must be in the same location.
      - choose the length of time to display each image/video
      - whether photos should slowly zoom and pan (Ken Burns effect)
-     - whether the empty space around a photo should be filled with a blurred copy of it, and, as an experimental option, whether that should mirror the photo at its edges
+     - whether the empty space around a photo should be filled with a blurred background (on by default), and in which style:
+          - **Choose by aspect** (default): picks a style for each photo by its shape. On a landscape screen, landscape photos with space at their sides get mirrored edges; portrait photos, and landscape photos with space above and below (such as panoramas), get zoom blur.
+          - **Zoom blur**: a zoomed-in, heavily blurred and darkened copy of the photo covering the screen, with the photo's edges softly blended into it.
+          - **Mirrored edges**: the photo is mirrored at its edges, sharp right at the edge and increasingly blurred further out, so there's no visible seam.
+          - **Blurred copy**: a blurred, dimmed copy of the photo behind it.
+     - whether the blurred background should fade to dark grey toward the edges of the screen (on by default)
      - choose whether the slide show should include videos
      - set a duration for limiting video playback length (optional)
      - whether or not to show the image file / folder name, and if so whether some or all of the file path should be included.
