@@ -65,7 +65,7 @@
             </Grid>
         </Border>
 
-        <!-- Mirrored blur (experimental setting): behind each photo, layers (built in code) showing the photo tiled as
+        <!-- Mirrored edges (setting): behind each photo, layers (built in code) showing the photo tiled as
              mirror images in every direction, so at each edge the reflection meets the photo with no seam. The
              reflection is sharp at the photo's edge and gets more blurred, and slightly darker, the further it is
              from the photo. Each grid follows its photo's opacity, visibility and Ken Burns zoom and pan. -->
@@ -77,6 +77,18 @@
              masked in code; follows its photo's opacity, visibility and Ken Burns zoom and pan. -->
         <Rectangle x:Name="EdgeBlend1" Visibility="Collapsed" IsHitTestVisible="False" RenderTransformOrigin="0.5,0.5" />
         <Rectangle x:Name="EdgeBlend2" Visibility="Collapsed" IsHitTestVisible="False" RenderTransformOrigin="0.5,0.5" />
+
+        <!-- Stretched edges (setting): the photo's edge pixels stretched out to the screen's edge on each side
+             with space, increasingly blurred and fading to grey. The two strips' pictures are computed in code; each grid
+             follows its photo's opacity, visibility and Ken Burns zoom and pan. -->
+        <Grid x:Name="Stretch1" Visibility="Collapsed" IsHitTestVisible="False" RenderTransformOrigin="0.5,0.5">
+            <Image x:Name="StretchNear1" Stretch="Fill" HorizontalAlignment="Left" VerticalAlignment="Top" RenderOptions.BitmapScalingMode="Linear" />
+            <Image x:Name="StretchFar1" Stretch="Fill" HorizontalAlignment="Left" VerticalAlignment="Top" RenderOptions.BitmapScalingMode="Linear" />
+        </Grid>
+        <Grid x:Name="Stretch2" Visibility="Collapsed" IsHitTestVisible="False" RenderTransformOrigin="0.5,0.5">
+            <Image x:Name="StretchNear2" Stretch="Fill" HorizontalAlignment="Left" VerticalAlignment="Top" RenderOptions.BitmapScalingMode="Linear" />
+            <Image x:Name="StretchFar2" Stretch="Fill" HorizontalAlignment="Left" VerticalAlignment="Top" RenderOptions.BitmapScalingMode="Linear" />
+        </Grid>
 
         <!--The two images that will hold the slides as they are generated, where animation occurs between them -->
         <Image x:Name="Image1" Stretch="Uniform"  Width="{Binding Path=ActualWidth, ElementName=RootContainer}" Height="{Binding Path=ActualHeight, ElementName=RootContainer}"  RenderTransformOrigin="0.5,0.5" >

@@ -30,6 +30,7 @@ namespace SlideShowScreenSaver
         private readonly RadioButton ZoomStyle;
         private readonly RadioButton MirroredStyle;
         private readonly RadioButton ChooseStyle;
+        private readonly RadioButton StretchStyle;
         private readonly CheckBox FadeToGreyBox;
         private readonly TextBlock ValuesText;
         private readonly DispatcherTimer ApplyTimer;   // applies changes shortly after a slider stops moving
@@ -75,7 +76,7 @@ namespace SlideShowScreenSaver
                 this.Loaded += (_, _) => Close();
                 this.SlideShow = null!;
                 this.BlurredBox = this.FadeToGreyBox = null!;
-                this.CopyStyle = this.ZoomStyle = this.MirroredStyle = this.ChooseStyle = null!;
+                this.CopyStyle = this.ZoomStyle = this.MirroredStyle = this.ChooseStyle = this.StretchStyle = null!;
                 this.ValuesText = null!;
                 this.ApplyTimer = null!;
                 return;
@@ -134,13 +135,15 @@ namespace SlideShowScreenSaver
             this.BlurredBox = AddCheckBox(panel, "Blurred background", settings.BlurredBackground,
                 "Fill the empty space around the photo. (Your real setting: also changes the screensaver.)");
             // The style: mirrored edges takes precedence over zoom blur, as in the slide show. (Your real setting.)
-            this.CopyStyle = AddStyle(panel, "Blurred copy", !settings.ChooseByAspect && !settings.MirroredBlur && !settings.ZoomBlur,
+            this.CopyStyle = AddStyle(panel, "Blurred copy", !settings.ChooseByAspect && !settings.StretchEdges && !settings.MirroredBlur && !settings.ZoomBlur,
                 "A blurred, dimmed copy of the photo behind it. (Your real setting.)");
-            this.ZoomStyle = AddStyle(panel, "Zoom blur", !settings.ChooseByAspect && !settings.MirroredBlur && settings.ZoomBlur,
+            this.ZoomStyle = AddStyle(panel, "Zoom blur", !settings.ChooseByAspect && !settings.StretchEdges && !settings.MirroredBlur && settings.ZoomBlur,
                 "A zoomed-in, heavily blurred copy covering the screen, with a drop shadow under the photo; only when the photo's shape differs noticeably from the screen's. (Your real setting.)");
+            this.StretchStyle = AddStyle(panel, "Stretched edges", !settings.ChooseByAspect && settings.StretchEdges,
+                "The photo's edge pixels stretched out to the screen's edge, blurred more the further out, fading to grey. (Your real setting.)");
             this.ChooseStyle = AddStyle(panel, "Choose by aspect", settings.ChooseByAspect,
                 "Picks zoom blur or mirrored edges for each photo by its shape: on a landscape screen, landscape photos with space at their sides get mirrored edges; others get zoom blur. The sliders above follow the style used for the photo showing. (Your real setting.)");
-            this.MirroredStyle = AddStyle(panel, "Mirrored edges", !settings.ChooseByAspect && settings.MirroredBlur,
+            this.MirroredStyle = AddStyle(panel, "Mirrored edges", !settings.ChooseByAspect && !settings.StretchEdges && settings.MirroredBlur,
                 "Mirror images of the photo's edges, sharp at first and then blurred. (Your real setting.)");
             this.FadeToGreyBox = AddCheckBox(panel, "Fade to dark grey at the screen edges", settings.FadeToGrey,
                 "Blur more strongly, and fade from the photo's edge to solid grey at the screen's edge. (Your real setting.)");
@@ -149,30 +152,34 @@ namespace SlideShowScreenSaver
             AddHeading(panel, "Main adjustments (for the selected style)");
             byte startGrey = MainWindow.FadeGreyLevel, startZoomGrey = MainWindow.ZoomFadeGreyLevel, startMirrorGrey = MainWindow.MirrorFadeGreyLevel;
             double startStrength = MainWindow.BlurStrength, startZoomStrength = MainWindow.ZoomBlurStrength, startMirrorStrength = MainWindow.MirrorBlurStrength;
+            byte startStretchGrey = MainWindow.StretchFadeGreyLevel;
+            double startStretchStrength = MainWindow.StretchBlurStrength;
             AddSlider(panel, "Grey (0 = black, 200 = light grey)",
                 "The colour the empty space fades to at the screen's edges, for the selected style. Needs 'Fade to dark grey' ticked.",
                 0, 200,
-                () => IsZoomSelected ? MainWindow.ZoomFadeGreyLevel : IsMirroredSelected ? MainWindow.MirrorFadeGreyLevel : MainWindow.FadeGreyLevel,
+                () => IsStretchSelected ? MainWindow.StretchFadeGreyLevel : IsZoomSelected ? MainWindow.ZoomFadeGreyLevel : IsMirroredSelected ? MainWindow.MirrorFadeGreyLevel : MainWindow.FadeGreyLevel,
                 v =>
                 {
                     byte grey = (byte)Math.Round(v);
-                    if (IsZoomSelected) MainWindow.ZoomFadeGreyLevel = grey;
+                    if (IsStretchSelected) MainWindow.StretchFadeGreyLevel = grey;
+                    else if (IsZoomSelected) MainWindow.ZoomFadeGreyLevel = grey;
                     else if (IsMirroredSelected) MainWindow.MirrorFadeGreyLevel = grey;
                     else MainWindow.FadeGreyLevel = grey;
                 },
                 "", wholeNumbers: true,
-                start: () => IsZoomSelected ? startZoomGrey : IsMirroredSelected ? startMirrorGrey : startGrey);
+                start: () => IsStretchSelected ? startStretchGrey : IsZoomSelected ? startZoomGrey : IsMirroredSelected ? startMirrorGrey : startGrey);
             AddSlider(panel, "Blur strength",
                 "Scales the selected style's blur. 2 = twice as blurry; with mirrored edges, the reflections also turn blurry in half the distance.",
                 0.25, 4,
-                () => IsZoomSelected ? MainWindow.ZoomBlurStrength : IsMirroredSelected ? MainWindow.MirrorBlurStrength : MainWindow.BlurStrength,
+                () => IsStretchSelected ? MainWindow.StretchBlurStrength : IsZoomSelected ? MainWindow.ZoomBlurStrength : IsMirroredSelected ? MainWindow.MirrorBlurStrength : MainWindow.BlurStrength,
                 v =>
                 {
-                    if (IsZoomSelected) MainWindow.ZoomBlurStrength = v;
+                    if (IsStretchSelected) MainWindow.StretchBlurStrength = v;
+                    else if (IsZoomSelected) MainWindow.ZoomBlurStrength = v;
                     else if (IsMirroredSelected) MainWindow.MirrorBlurStrength = v;
                     else MainWindow.BlurStrength = v;
                 },
-                "×", start: () => IsZoomSelected ? startZoomStrength : IsMirroredSelected ? startMirrorStrength : startStrength);
+                "×", start: () => IsStretchSelected ? startStretchStrength : IsZoomSelected ? startZoomStrength : IsMirroredSelected ? startMirrorStrength : startStrength);
 
             AddHeading(panel, "Mirrored edges");
             AddSlider(panel, "Sharp reflection fades out by",
@@ -201,6 +208,10 @@ namespace SlideShowScreenSaver
             AddSlider(panel, "Grey starts at",
                 "Where the grey begins, as a fraction of the way from the photo's edge to the screen's edge (0 = right at the photo).",
                 0, 0.9, () => MainWindow.FadeGreyStart, v => MainWindow.FadeGreyStart = v, "of the way to the edge");
+
+            AddHeading(panel, "Stretched edges");
+            AddSlider(panel, "Blur growth", "How quickly the stretched edge blurs with distance from the photo: the blur radius is this fraction of the distance (times Blur strength).",
+                0, 2, () => MainWindow.StretchBlurGrowth, v => MainWindow.StretchBlurGrowth = v, "× distance");
 
             AddHeading(panel, "Zoom blur");
             AddSlider(panel, "Brightness", "How bright the blurred background is (1 = as bright as the photo).",
@@ -294,6 +305,7 @@ namespace SlideShowScreenSaver
         // The style in use for the photo showing: the selected one, or with choose by aspect, the one chosen for this photo
         private bool IsZoomSelected => this.ZoomStyle?.IsChecked == true ||
             (this.ChooseStyle?.IsChecked == true && this.SlideShow?.TuneCurrentStyle == "Zoom");
+        private bool IsStretchSelected => this.StretchStyle?.IsChecked == true;
         private bool IsMirroredSelected => this.MirroredStyle?.IsChecked == true ||
             (this.ChooseStyle?.IsChecked == true && this.SlideShow?.TuneCurrentStyle == "Mirror");
 
@@ -346,8 +358,10 @@ namespace SlideShowScreenSaver
             this.Settings.ZoomBlur = zoom;
             bool chooseByAspect = this.ChooseStyle.IsChecked == true;
             this.Settings.ChooseByAspect = chooseByAspect;
+            bool stretch = this.StretchStyle.IsChecked == true;
+            this.Settings.StretchEdges = stretch;
             this.Settings.FadeToGrey = fadeToGrey;
-            this.SlideShow.TuneApply(blurred, mirrored, zoom, chooseByAspect, fadeToGrey);
+            this.SlideShow.TuneApply(blurred, mirrored, zoom, chooseByAspect, stretch, fadeToGrey);
             this.ValuesText.Text = ValuesSummary();
         }
 
@@ -360,6 +374,7 @@ namespace SlideShowScreenSaver
                 $"Blurred copy:   Grey = {MainWindow.FadeGreyLevel}, BlurStrength = {Format(MainWindow.BlurStrength)}",
                 $"Zoom blur:      Grey = {MainWindow.ZoomFadeGreyLevel}, BlurStrength = {Format(MainWindow.ZoomBlurStrength)}",
                 $"Mirrored edges: Grey = {MainWindow.MirrorFadeGreyLevel}, BlurStrength = {Format(MainWindow.MirrorBlurStrength)}",
+                $"Stretched edges: Grey = {MainWindow.StretchFadeGreyLevel}, BlurStrength = {Format(MainWindow.StretchBlurStrength)}, StretchBlurGrowth = {Format(MainWindow.StretchBlurGrowth)}",
                 "",
                 $"MirrorSharpFraction = {Format(MainWindow.MirrorSharpFraction)}",
                 $"MirrorShadeFraction = {Format(MainWindow.MirrorShadeFraction)}",
@@ -408,7 +423,8 @@ namespace SlideShowScreenSaver
             double shadowOpacity = MainWindow.ZoomShadowOpacity, shadowBlur = MainWindow.ZoomShadowBlur, shadowDepth = MainWindow.ZoomShadowDepth;
             double zoomShapeDifference = MainWindow.ZoomMinShapeDifference;
             double edgeBlend = MainWindow.ZoomEdgeBlend, edgeBlendBlur = MainWindow.ZoomEdgeBlendBlur;
-            byte zoomGrey = MainWindow.ZoomFadeGreyLevel, mirrorGrey = MainWindow.MirrorFadeGreyLevel;
+            byte zoomGrey = MainWindow.ZoomFadeGreyLevel, mirrorGrey = MainWindow.MirrorFadeGreyLevel, stretchGrey = MainWindow.StretchFadeGreyLevel;
+            double stretchStrength = MainWindow.StretchBlurStrength, stretchGrowth = MainWindow.StretchBlurGrowth;
             double zoomStrength = MainWindow.ZoomBlurStrength, mirrorStrength = MainWindow.MirrorBlurStrength;
             var levels = ((double Shrink, double BlurRadius, double FadeOut)[])MainWindow.MirrorBlurLevels.Clone();
             return () =>
@@ -436,6 +452,9 @@ namespace SlideShowScreenSaver
                 MainWindow.ZoomBlurStrength = zoomStrength;
                 MainWindow.MirrorFadeGreyLevel = mirrorGrey;
                 MainWindow.MirrorBlurStrength = mirrorStrength;
+                MainWindow.StretchFadeGreyLevel = stretchGrey;
+                MainWindow.StretchBlurStrength = stretchStrength;
+                MainWindow.StretchBlurGrowth = stretchGrowth;
                 Array.Copy(levels, MainWindow.MirrorBlurLevels, levels.Length);
             };
         }

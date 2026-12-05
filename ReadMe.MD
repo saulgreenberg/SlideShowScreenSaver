@@ -31,6 +31,7 @@ When the slide show is paused (space bar):
           - **Choose by aspect** (default): picks a style for each photo by its shape. On a landscape screen, landscape photos with space at their sides get mirrored edges; portrait photos, and landscape photos with space above and below (such as panoramas), get zoom blur.
           - **Zoom blur**: a zoomed-in, heavily blurred and darkened copy of the photo covering the screen, with the photo's edges softly blended into it.
           - **Mirrored edges**: the photo is mirrored at its edges, sharp right at the edge and increasingly blurred further out, so there's no visible seam.
+          - **Stretched edges**: the photo's edge pixels are stretched straight out to the edge of the screen, blurred more the further out, so the space takes on the colours along the photo's edge.
           - **Blurred copy**: a blurred, dimmed copy of the photo behind it.
      - whether the blurred background should fade to dark grey toward the edges of the screen (on by default)
      - choose whether the slide show should include videos

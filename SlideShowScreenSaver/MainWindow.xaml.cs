@@ -83,16 +83,27 @@ namespace SlideShowScreenSaver
         // Each image's running zoom and pan clocks, kept so pausing the slide show can freeze the motion
         private readonly Dictionary<Image, AnimationClock[]> KenBurnsClocks = new();
 
-        // Mirrored blur (experimental setting). Behind each photo, bottom to top: blur levels from heaviest to lightest,
+        // Mirrored edges (setting). Behind each photo, bottom to top: blur levels from heaviest to lightest,
         // then the sharp reflection, then a black shade. Each layer above the heaviest blur fades out with distance from
         // the photo, revealing the more blurred one below, so the blur increases the further from the photo.
         // Distances are fractions of the screen's smaller side.
         private bool MirroredBlurSetting;   // the style settings: mirrored edges, else zoom blur, else the plain blurred copy;
         private bool ChooseByAspectSetting; // or, with choose by aspect, zoom blur or mirrored edges chosen for each photo
+        private bool StretchEdgesSetting;   // stretched edges (overrides mirrored edges and zoom blur)
+
+        // Stretched edges (setting): the photo's edge pixels stretched out to the screen's edge, blurred more the
+        // further out (blur radius = StretchBlurGrowth x StretchBlurStrength x distance), fading to grey (or black)
+        internal static byte StretchFadeGreyLevel = 38;
+        internal static double StretchBlurStrength = 1;
+        internal static double StretchBlurGrowth = 0.69;
+        private const int StretchSteps = 96;   // the computed strips' length in pixels, stretched over the space
+        private Grid[] StretchLayers = Array.Empty<Grid>();
+        private Image[] StretchNears = Array.Empty<Image>();   // the strip before the photo (left or top)
+        private Image[] StretchFars = Array.Empty<Image>();    // the strip after it (right or bottom)
 
         // The background style of each photo slot (Image1, Image2). Usually the same for both, but with choose by aspect
         // it's decided per photo, so the outgoing and incoming slides of a fade can differ.
-        private enum BackgroundStyle { None, Copy, Zoom, Mirror }
+        private enum BackgroundStyle { None, Copy, Zoom, Mirror, Stretch }
         private readonly BackgroundStyle[] SlotStyles = { BackgroundStyle.None, BackgroundStyle.None };
         private bool BlurredBackgroundOn;
         private readonly Grid[] MirrorLayers;
@@ -225,13 +236,17 @@ namespace SlideShowScreenSaver
                 image.RenderTransform = transforms;
             }
 
-            // Blurred background (toggled by B): either mirrored blur (experimental), or a blurred copy of each photo
+            // Blurred background (toggled by B), in the chosen style; see SetBlurredBackground and StyleFor
             this.MirrorLayers = new[] { Mirror1, Mirror2 };
             this.BlurBacks = new[] { BlurBack1, BlurBack2 };
             this.BlurImages = new[] { BlurImage1, BlurImage2 };
             this.MirroredBlurSetting = this.Settings.MirroredBlur;
             this.ZoomBlurSetting = this.Settings.ZoomBlur;
             this.ChooseByAspectSetting = this.Settings.ChooseByAspect;
+            this.StretchEdgesSetting = this.Settings.StretchEdges;
+            this.StretchLayers = new[] { Stretch1, Stretch2 };
+            this.StretchNears = new[] { StretchNear1, StretchNear2 };
+            this.StretchFars = new[] { StretchFar1, StretchFar2 };
             this.EdgeBlends = new[] { EdgeBlend1, EdgeBlend2 };
             this.BlurShades = new[] { BlurShade1, BlurShade2 };
             this.PlainBlurEffects = new[] { BlurEffect1, BlurEffect2 };
@@ -731,7 +746,8 @@ namespace SlideShowScreenSaver
             if (!this.BlurredBackgroundOn) return BackgroundStyle.None;
             if (!this.ChooseByAspectSetting)
             {
-                return this.MirroredBlurSetting ? BackgroundStyle.Mirror
+                return this.StretchEdgesSetting ? BackgroundStyle.Stretch
+                     : this.MirroredBlurSetting ? BackgroundStyle.Mirror
                      : this.ZoomBlurSetting ? BackgroundStyle.Zoom
                      : BackgroundStyle.Copy;
             }
@@ -789,6 +805,11 @@ namespace SlideShowScreenSaver
             edgeBlend.Visibility = Visibility.Collapsed;
             edgeBlend.Fill = null;
             edgeBlend.CacheMode = null;
+            Grid stretch = this.StretchLayers[index];
+            BindingOperations.ClearAllBindings(stretch);
+            stretch.Visibility = Visibility.Collapsed;
+            this.StretchNears[index].Source = null;
+            this.StretchFars[index].Source = null;
 
             // The plain blurred copy's look (zoom blur sets its own in UpdateZoomBlur)
             this.PlainBlurEffects[index].Radius = (this.FadeToGrey ? PlainBlurRadiusFadeToGrey : PlainBlurRadius) * BlurStrength;
@@ -842,6 +863,13 @@ namespace SlideShowScreenSaver
             {
                 BindBlurredBackground(blurBack, this.BlurImages[index], photo);
             }
+            else if (style == BackgroundStyle.Stretch)
+            {
+                // The strips (computed in UpdateStretch) fade, hide and move with the photo
+                stretch.SetBinding(UIElement.OpacityProperty, new Binding(nameof(UIElement.Opacity)) { Source = photo });
+                stretch.SetBinding(UIElement.VisibilityProperty, new Binding(nameof(UIElement.Visibility)) { Source = photo });
+                stretch.RenderTransform = photo.RenderTransform;
+            }
             UpdateBackground(index);
         }
 
@@ -859,8 +887,9 @@ namespace SlideShowScreenSaver
         internal string TuneCurrentStyle => this.SlotStyles[this.CurrentCtrlIndex].ToString();
 
         // Tuning window: redraw the background with these options and the current tuning values
-        internal void TuneApply(bool blurredBackground, bool mirrored, bool zoom, bool chooseByAspect, bool fadeToGrey)
+        internal void TuneApply(bool blurredBackground, bool mirrored, bool zoom, bool chooseByAspect, bool stretch, bool fadeToGrey)
         {
+            this.StretchEdgesSetting = stretch;
             this.MirroredBlurSetting = mirrored;
             this.ZoomBlurSetting = zoom;
             this.ChooseByAspectSetting = chooseByAspect;
@@ -873,7 +902,164 @@ namespace SlideShowScreenSaver
         {
             UpdateMirror(index);
             UpdateZoomBlur(index);
+            UpdateStretch(index);
             UpdateBlurShade(index);
+        }
+
+        // Stretched edges: computes and places the strips on the two sides of photo [index] that have space (left and
+        // right, or top and bottom), each the photo's edge pixels stretched out to the screen's edge
+        private void UpdateStretch(int index)
+        {
+            if (this.SlotStyles[index] != BackgroundStyle.Stretch) return;
+            Image near = this.StretchNears[index];
+            Image far = this.StretchFars[index];
+            double width = this.RootContainer.ActualWidth;
+            double height = this.RootContainer.ActualHeight;
+            if (this.ImageControls[index].Source is not BitmapSource source || source.PixelWidth <= 0 || source.PixelHeight <= 0 ||
+                width <= 0 || height <= 0)
+                return;   // no photo yet, or not laid out yet; SizeChanged calls this again
+
+            Rect photo = PhotoRectOnScreen(source, width, height);
+            bool spaceAtSides = photo.Width < width - 1;
+            double gap = spaceAtSides ? photo.Left : photo.Top;
+            if (gap < 1)
+            {
+                near.Source = far.Source = null;   // the photo fills the screen
+                return;
+            }
+            const double overlap = 2;   // tucked under the photo, so no hairline shows between them
+            Color target = this.FadeToGrey ? Color.FromRgb(StretchFadeGreyLevel, StretchFadeGreyLevel, StretchFadeGreyLevel) : Colors.Black;
+            double photoLength = spaceAtSides ? photo.Height : photo.Width;
+            near.Source = MakeStretchStrip(source, spaceAtSides, nearSide: true, gap, photoLength, target);
+            far.Source = MakeStretchStrip(source, spaceAtSides, nearSide: false, gap, photoLength, target);
+            if (spaceAtSides)
+            {
+                near.Width = far.Width = gap + overlap;
+                near.Height = far.Height = photo.Height;
+                near.Margin = new Thickness(0, photo.Top, 0, 0);
+                far.Margin = new Thickness(photo.Right - overlap, photo.Top, 0, 0);
+            }
+            else
+            {
+                near.Width = far.Width = photo.Width;
+                near.Height = far.Height = gap + overlap;
+                near.Margin = new Thickness(photo.Left, 0, 0, 0);
+                far.Margin = new Thickness(photo.Left, photo.Bottom - overlap, 0, 0);
+            }
+        }
+
+        // One stretched strip: takes the photo's edge line (averaging the outermost 3 pixels), and for each of
+        // StretchSteps distances from the photo out to the screen's edge, blurs that line (more the further out) and
+        // fades it toward the target colour. The result is StretchSteps pixels across (from the photo outward), and
+        // as long as the photo's edge; stretched into place, each pixel row extends the photo's edge pixel straight out.
+        private static BitmapSource MakeStretchStrip(BitmapSource source, bool sides, bool nearSide, double gap,
+            double photoLength, Color target)
+        {
+            // The edge line, as BGRA bytes
+            var bgra = new FormatConvertedBitmap(source, PixelFormats.Bgra32, null, 0);
+            int length = sides ? bgra.PixelHeight : bgra.PixelWidth;
+            const int depth = 3;
+            int across = Math.Min(depth, sides ? bgra.PixelWidth : bgra.PixelHeight);
+            var rect = sides
+                ? new Int32Rect(nearSide ? 0 : bgra.PixelWidth - across, 0, across, length)
+                : new Int32Rect(0, nearSide ? 0 : bgra.PixelHeight - across, length, across);
+            int stride = rect.Width * 4;
+            var pixels = new byte[stride * rect.Height];
+            bgra.CopyPixels(rect, pixels, stride, 0);
+
+            var line = new double[3][];   // B, G, R along the edge
+            for (int c = 0; c < 3; c++) line[c] = new double[length];
+            for (int i = 0; i < length; i++)
+            {
+                for (int a = 0; a < across; a++)
+                {
+                    int offset = sides ? i * stride + a * 4 : a * stride + i * 4;
+                    for (int c = 0; c < 3; c++) line[c][i] += pixels[offset + c];
+                }
+                for (int c = 0; c < 3; c++) line[c][i] /= across;
+            }
+
+            // Each step out from the photo: blur the line (radius grows with distance), then fade it to the target
+            (double Distance, double Opacity)[] fade = FadeToGreyProfile(gap);
+            double rowsPerScreenPixel = length / photoLength;
+            int steps = StretchSteps;
+            var strip = new byte[steps * length * 4];
+            byte[] targetBgr = { target.B, target.G, target.R };
+            for (int k = 0; k < steps; k++)
+            {
+                double distance = gap * k / (steps - 1);
+                double radius = StretchBlurGrowth * StretchBlurStrength * distance * rowsPerScreenPixel;
+                double t = ProfileAt(fade, distance);
+                // The strip's column (sides) or row (top/bottom) for this distance: the photo is on its far side for the
+                // near strip, so its steps run backward
+                int step = nearSide ? steps - 1 - k : k;
+                for (int c = 0; c < 3; c++)
+                {
+                    double[] blurred = BoxBlur3(line[c], radius);
+                    for (int i = 0; i < length; i++)
+                    {
+                        double value = blurred[i] * (1 - t) + targetBgr[c] * t;
+                        int x = sides ? step : i;
+                        int y = sides ? i : step;
+                        int width = sides ? steps : length;
+                        strip[(y * width + x) * 4 + c] = (byte)Math.Clamp(Math.Round(value), 0, 255);
+                    }
+                }
+                for (int i = 0; i < length; i++)
+                {
+                    int x = sides ? step : i;
+                    int y = sides ? i : step;
+                    int width = sides ? steps : length;
+                    strip[(y * width + x) * 4 + 3] = 255;
+                }
+            }
+            int stripWidth = sides ? steps : length;
+            int stripHeight = sides ? length : steps;
+            var picture = BitmapSource.Create(stripWidth, stripHeight, 96, 96, PixelFormats.Bgra32, null, strip, stripWidth * 4);
+            picture.Freeze();
+            return picture;
+        }
+
+        // The opacity a fade profile gives at a distance (linear between its points)
+        private static double ProfileAt((double Distance, double Opacity)[] profile, double distance)
+        {
+            if (distance <= profile[0].Distance) return profile[0].Opacity;
+            for (int i = 1; i < profile.Length; i++)
+            {
+                if (distance <= profile[i].Distance)
+                {
+                    double span = profile[i].Distance - profile[i - 1].Distance;
+                    double f = span <= 0 ? 1 : (distance - profile[i - 1].Distance) / span;
+                    return profile[i - 1].Opacity + f * (profile[i].Opacity - profile[i - 1].Opacity);
+                }
+            }
+            return profile[^1].Opacity;
+        }
+
+        // A smooth (near-Gaussian) blur of a line: three box blurs of the given radius, edges held at their end values
+        private static double[] BoxBlur3(double[] values, double radius)
+        {
+            int r = (int)Math.Round(radius / 1.7);   // three boxes of this half-width spread about as much as the radius
+            if (r < 1) return values;
+            double[] result = values;
+            for (int pass = 0; pass < 3; pass++)
+            {
+                int n = result.Length;
+                var sums = new double[n + 1];
+                for (int i = 0; i < n; i++) sums[i + 1] = sums[i] + result[i];
+                var next = new double[n];
+                for (int i = 0; i < n; i++)
+                {
+                    int lo = i - r, hi = i + r;
+                    double total = sums[Math.Clamp(hi + 1, 0, n)] - sums[Math.Clamp(lo, 0, n)];
+                    // beyond the ends, repeat the end values
+                    if (lo < 0) total += -lo * result[0];
+                    if (hi >= n) total += (hi - n + 1) * result[n - 1];
+                    next[i] = total / (2 * r + 1);
+                }
+                result = next;
+            }
+            return result;
         }
 
         // Zoom blur's background as a finished picture: a small copy of the photo scaled to cover a small canvas of

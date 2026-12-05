@@ -86,6 +86,8 @@
                              ToolTip="A zoomed-in, heavily blurred and darkened copy of the photo covering the screen, with the photo's edges softly blended into it. Used only when the photo's shape differs noticeably from the screen's" />
                 <RadioButton Name="RBMirroredBlur" GroupName="BlurStyle" Margin="0,4,0,0" Content="Mirrored edges"
                              ToolTip="Mirrors the photo at its edges into the empty space, sharp right at the edge and increasingly blurred further out, so there's no visible seam" />
+                <RadioButton Name="RBStretchEdges" GroupName="BlurStyle" Margin="0,4,0,0" Content="Stretched edges"
+                             ToolTip="Stretches the photo's edge pixels straight out to the edge of the screen, blurring them more the further out, so the space takes on the colours along the photo's edge" />
                 <RadioButton Name="RBChooseByAspect" GroupName="BlurStyle" Margin="0,4,0,0" Content="Choose by aspect (default)"
                              ToolTip="Picks a style for each photo by its shape: on a landscape screen, landscape photos with space at their sides get mirrored edges; portrait photos, and landscape photos with space above and below (such as panoramas), get zoom blur" />
             </StackPanel>

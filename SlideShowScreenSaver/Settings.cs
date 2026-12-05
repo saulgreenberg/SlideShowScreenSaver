@@ -287,7 +287,24 @@ namespace SlideShowScreenSaver
             }
         }
 
-        // Experimental, used only with BlurredBackground: instead of a blurred copy, the photo is mirrored at its
+        // Used only with BlurredBackground (and not ChooseByAspect): the photo's edge pixels are stretched
+        // out to the screen's edge, increasingly blurred and fading to grey. Overrides MirroredBlur and ZoomBlur.
+        public string StretchEdgesKey = "StretchEdges";
+        public bool StretchEdges
+        {
+            get
+            {
+                using RegistryKey registryKey = this.OpenRegistryKey();
+                return registryKey.GetBoolean(StretchEdgesKey, false);
+            }
+            set
+            {
+                using RegistryKey registryKey = this.OpenRegistryKey();
+                registryKey.Write(StretchEdgesKey, value);
+            }
+        }
+
+        // Used only with BlurredBackground: instead of a blurred copy, the photo is mirrored at its
         // edges into the empty space, sharp at the edge and quickly blurring, so there's no visible seam
         public string MirroredBlurKey = "MirroredBlur";
         public bool MirroredBlur

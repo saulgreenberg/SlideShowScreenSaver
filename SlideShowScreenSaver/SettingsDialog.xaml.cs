@@ -62,15 +62,18 @@ namespace SlideShowScreenSaver
 
             // The blurred background's style: mirrored edges takes precedence over zoom blur, as in the slide show
             bool chooseByAspect = this.Settings.ChooseByAspect;
+            bool stretch = !chooseByAspect && this.Settings.StretchEdges;
             this.RBChooseByAspect.IsChecked = chooseByAspect;
-            this.RBMirroredBlur.IsChecked = !chooseByAspect && this.Settings.MirroredBlur;
-            this.RBZoomBlur.IsChecked = !chooseByAspect && !this.Settings.MirroredBlur && this.Settings.ZoomBlur;
-            this.RBBlurCopy.IsChecked = !chooseByAspect && !this.Settings.MirroredBlur && !this.Settings.ZoomBlur;
+            this.RBStretchEdges.IsChecked = stretch;
+            this.RBMirroredBlur.IsChecked = !chooseByAspect && !stretch && this.Settings.MirroredBlur;
+            this.RBZoomBlur.IsChecked = !chooseByAspect && !stretch && !this.Settings.MirroredBlur && this.Settings.ZoomBlur;
+            this.RBBlurCopy.IsChecked = !chooseByAspect && !stretch && !this.Settings.MirroredBlur && !this.Settings.ZoomBlur;
             this.PanelBlurStyle.IsEnabled = this.Settings.BlurredBackground;  // styles of the blurred background
             this.RBBlurCopy.Checked     += RBBlurStyle_Checked;
             this.RBZoomBlur.Checked     += RBBlurStyle_Checked;
             this.RBMirroredBlur.Checked += RBBlurStyle_Checked;
             this.RBChooseByAspect.Checked += RBBlurStyle_Checked;
+            this.RBStretchEdges.Checked += RBBlurStyle_Checked;
 
             this.CBFadeToGrey.IsChecked = this.Settings.FadeToGrey;
             this.CBFadeToGrey.IsEnabled = this.Settings.BlurredBackground;  // a variant of the blurred background
@@ -104,6 +107,7 @@ namespace SlideShowScreenSaver
             this.Settings.MirroredBlur = this.RBMirroredBlur.IsChecked == true;
             this.Settings.ZoomBlur = this.RBZoomBlur.IsChecked == true;
             this.Settings.ChooseByAspect = this.RBChooseByAspect.IsChecked == true;
+            this.Settings.StretchEdges = this.RBStretchEdges.IsChecked == true;
         }
 
         private void CBConfirmExit_Changed(object sender, RoutedEventArgs e)
