@@ -65,6 +65,11 @@ namespace SlideShowScreenSaver
                 winWPFContent.Disposed += (_, _) => window.Close();
                 winWPFContent.RootVisual = window.RootContainer;
             }
+            else if (e.Args[0].ToLower().StartsWith("/tune"))
+            {
+                // Developer tool: adjust the blurred backgrounds' look on a photo (optionally given as the next argument)
+                new TuneWindow(settings, e.Args.Length > 1 ? e.Args[1] : null).Show();
+            }
             else if (e.Args[0].ToLower().StartsWith("/c"))
             {
                 SettingsDialog dialog = new SettingsDialog(settings);

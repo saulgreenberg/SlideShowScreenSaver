@@ -78,8 +78,19 @@
             <TextBlock Margin="38,2,5,0" Foreground="DimGray">Slowly zooms and pans each photo</TextBlock>
             <CheckBox Name="CBBlurredBackground" Margin="20,6,5,0" Content="Blurred background" />
             <TextBlock Margin="38,2,5,0" Foreground="DimGray">Fills the empty space around a photo with a blurred copy of it</TextBlock>
-            <CheckBox Name="CBMirroredBlur" Margin="38,6,5,0" Content="Mirrored edges (experimental)" />
-            <TextBlock Margin="56,2,5,0" Foreground="DimGray">Mirrors the photo at its edges, sharp at first and then blurred</TextBlock>
+            <!-- The blurred background's style: one of three -->
+            <StackPanel Name="PanelBlurStyle" Margin="38,4,5,0">
+                <RadioButton Name="RBBlurCopy" GroupName="BlurStyle" Content="Blurred copy"
+                             ToolTip="A blurred, dimmed copy of the photo behind it" />
+                <RadioButton Name="RBZoomBlur" GroupName="BlurStyle" Margin="0,4,0,0" Content="Zoom blur"
+                             ToolTip="A zoomed-in, heavily blurred copy covering the screen, with a drop shadow under the photo; only when the photo's shape differs noticeably from the screen's" />
+                <RadioButton Name="RBMirroredBlur" GroupName="BlurStyle" Margin="0,4,0,0" Content="Mirrored edges (experimental)"
+                             ToolTip="Mirrors the photo at its edges, sharp at first and then blurred" />
+                <RadioButton Name="RBChooseByAspect" GroupName="BlurStyle" Margin="0,4,0,0" Content="Choose by aspect"
+                             ToolTip="Picks a style for each photo: on a landscape screen, landscape photos with space at their sides get mirrored edges; portrait photos, and landscape photos with space above and below, get zoom blur" />
+            </StackPanel>
+            <CheckBox Name="CBFadeToGrey" Margin="38,6,5,0" Content="Fade to dark grey at the screen edges" />
+            <TextBlock Margin="56,2,5,0" Foreground="DimGray">A stronger blur that darkens to grey toward the edges of the screen</TextBlock>
         </StackPanel>
 
         <Separator Grid.Row="6" Grid.Column="0" Grid.ColumnSpan="2" Margin="5,5,5,5"/>

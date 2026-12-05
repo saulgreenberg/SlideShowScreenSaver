@@ -87,22 +87,70 @@ namespace SlideShowScreenSaver
         // then the sharp reflection, then a black shade. Each layer above the heaviest blur fades out with distance from
         // the photo, revealing the more blurred one below, so the blur increases the further from the photo.
         // Distances are fractions of the screen's smaller side.
-        private bool MirroredBlur;                 // mirrored blur is showing now
-        private readonly bool MirroredBlurSetting;  // the setting: B shows mirrored blur if on, else the plain blurred copy
+        private bool MirroredBlurSetting;   // the style settings: mirrored edges, else zoom blur, else the plain blurred copy;
+        private bool ChooseByAspectSetting; // or, with choose by aspect, zoom blur or mirrored edges chosen for each photo
+
+        // The background style of each photo slot (Image1, Image2). Usually the same for both, but with choose by aspect
+        // it's decided per photo, so the outgoing and incoming slides of a fade can differ.
+        private enum BackgroundStyle { None, Copy, Zoom, Mirror }
+        private readonly BackgroundStyle[] SlotStyles = { BackgroundStyle.None, BackgroundStyle.None };
         private bool BlurredBackgroundOn;
         private readonly Grid[] MirrorLayers;
         private readonly Border[] BlurBacks;
         private readonly Image[] BlurImages;
         private readonly MirrorLayerSet?[] MirrorLayerSets = new MirrorLayerSet?[2];
         private const double MirrorOverhang = 80;          // how far the layers extend past each screen edge, so blurs' soft edges are off screen
-        private const double MirrorSharpFraction = 0.08;   // the sharp reflection has faded out by here
-        private const double MirrorShadeFraction = 0.30;   // the reflections darken gradually up to here...
-        private const double MirrorShadeMax = 0.45;        // ...to this darkness (0 = not at all, 1 = black)
+
+        // The background's look. These can be adjusted live in the tuning window (/tune); its "Copy values" button
+        // gives the values to paste here to make them the defaults.
+        internal static double MirrorSharpFraction = 0.08;   // the sharp reflection has faded out by here
+        internal static double MirrorShadeFraction = 0.30;   // without fade to grey: the reflections darken gradually up to here...
+        internal static double MirrorShadeMax = 0.45;        // ...to this darkness (0 = not at all, 1 = black)
+
+        // Fade to grey (setting, with either blurred background): a stronger blur, and the empty space fades from the
+        // photo's edge to solid dark grey at the screen's edge. In mirrored mode the sharp reflection and blur levels
+        // give way this many times sooner; the plain blurred copy uses a larger blur radius.
+        private bool FadeToGrey;
+        private readonly System.Windows.Shapes.Rectangle[] BlurShades;
+        private readonly System.Windows.Media.Effects.BlurEffect[] PlainBlurEffects;
+        internal static byte FadeGreyLevel = 0x26;              // the grey's brightness (0 = black, 255 = white)
+        internal static double FadeGreyStart = 0;               // where the grey starts, as a fraction of the way from the photo's edge to the screen's
+        internal static double FadeToGreyMirrorSpeedUp = 2;
+        internal static double PlainBlurRadius = 60;
+        internal static double PlainBlurRadiusFadeToGrey = 100;
+        internal static double PlainBlurOpacity = 0.55;         // the plain blurred copy's brightness (over black)
+        // The blurred copy's blur strength: its blur radius is multiplied by it (zoom blur and mirrored edges have their own)
+        internal static double BlurStrength = 1;
+
+        // Zoom blur (setting, a blurred background style): a copy of the photo scaled to cover the screen, zoomed in a
+        // little more (so the blur's soft edges are off screen), heavily blurred and darkened, with a drop shadow under the
+        // sharp photo. Shown only when the photo's shape differs enough from the screen's to leave noticeable space.
+        private bool ZoomBlurSetting;
+        internal static double ZoomBrightness = 0.624;          // the blurred copy's brightness (1 = as bright as the photo)
+        internal static double ZoomBlurWidthFraction = 0.05;  // blur radius, as a fraction of the screen's width (5%)
+        internal static double ZoomScale = 1.15;               // extra zoom beyond covering the screen
+        internal static double ZoomShadowOpacity = 0;          // drop shadow under the photo: darkness (0 = none, the default, as it works against the edge blend)...
+        internal static double ZoomShadowBlur = 32;            // ...softness...
+        internal static double ZoomShadowDepth = 12;           // ...and how far down it falls
+        internal static double ZoomMinShapeDifference = 0.15;  // shown only if the photo's shape differs from the screen's by more than this
+        internal static double ZoomEdgeBlend = 29.604;             // edge blend: how far beyond the photo's edge it reaches (0 = none)...
+        internal static double ZoomEdgeBlendBlur = 0.831;       // ...and its blur radius, as a fraction of that distance
+        private System.Windows.Shapes.Rectangle[] EdgeBlends = Array.Empty<System.Windows.Shapes.Rectangle>();
+        internal static byte ZoomFadeGreyLevel = 83;           // zoom blur's own grey for fade to grey (the other styles use FadeGreyLevel)
+        internal static double ZoomBlurStrength = 0.619;       // zoom blur's own blur strength (the other styles use BlurStrength)
+        private const double ZoomSourceSize = 200;             // the blurred copy is made from a copy this many pixels across (cheaper, looks the same)
+        private static Color FadeGreyColour => Color.FromRgb(FadeGreyLevel, FadeGreyLevel, FadeGreyLevel);
+        private static Color ZoomFadeGreyColour => Color.FromRgb(ZoomFadeGreyLevel, ZoomFadeGreyLevel, ZoomFadeGreyLevel);
+        private static Color MirrorFadeGreyColour => Color.FromRgb(MirrorFadeGreyLevel, MirrorFadeGreyLevel, MirrorFadeGreyLevel);
+
+        // Mirrored edges' own grey (for fade to grey) and blur strength (the blurred copy uses FadeGreyLevel and BlurStrength)
+        internal static byte MirrorFadeGreyLevel = 26;
+        internal static double MirrorBlurStrength = 2.24;
 
         // Blur levels, lightest first. Each starts from a shrunken copy of the photo (cheaply blurry when stretched back
         // up) and adds a moderate blur to smooth it. FadeOut: where the level has faded out, revealing the next one;
         // the last (heaviest) level never fades.
-        private static readonly (double Shrink, double BlurRadius, double FadeOut)[] MirrorBlurLevels =
+        internal static readonly (double Shrink, double BlurRadius, double FadeOut)[] MirrorBlurLevels =
         {
             (1 / 4.0,  10, 0.25),
             (1 / 16.0, 20, 0.50),
@@ -144,7 +192,7 @@ namespace SlideShowScreenSaver
 
         // Photos are decoded by Windows (WIC). HEIC/HEIF needs Microsoft's HEIF Image Extension (and HEVC Video
         // Extension), standard on most Windows 11 PCs; where it's missing, those files are skipped (see ShowSlide).
-        private static readonly HashSet<string> ImageExtensions = new(StringComparer.OrdinalIgnoreCase)
+        internal static readonly HashSet<string> ImageExtensions = new(StringComparer.OrdinalIgnoreCase)
         {
             ".jpg", ".jpeg", ".heic", ".heif"
         };
@@ -153,18 +201,21 @@ namespace SlideShowScreenSaver
             Path.GetExtension(path).Equals(".heic", StringComparison.OrdinalIgnoreCase) ||
             Path.GetExtension(path).Equals(".heif", StringComparison.OrdinalIgnoreCase);
 
-        public MainWindow(Settings settings, bool isPreviewMode)
+        // tunePhoto: for the tuning window (/tune), which hosts this window's content: show just this photo, still,
+        // with no keys, timer or cursor handling (as in preview mode)
+        public MainWindow(Settings settings, bool isPreviewMode, string? tunePhoto = null)
         {
             InitializeComponent();
             this.Settings = settings;
-            this.IsPreviewMode = isPreviewMode;
+            this.IsPreviewMode = isPreviewMode || tunePhoto != null;
             MainWindow.MainWindowAccess = this;
 
             this.TransitionType = TransitionEffects[this.TransitionEffectIndex];
             this.ImageControls = new[] { Image1, Image2 };
 
-            // Ken Burns effect: each image gets a zoom and a pan transform (about its centre) to animate
-            this.KenBurns = this.Settings.KenBurns;
+            // Ken Burns effect: each image gets a zoom and a pan transform (about its centre) to animate.
+            // Off when tuning, so the photo holds still for judging the background.
+            this.KenBurns = this.Settings.KenBurns && tunePhoto == null;
             foreach (Image image in this.ImageControls)
             {
                 var transforms = new TransformGroup();
@@ -179,12 +230,18 @@ namespace SlideShowScreenSaver
             this.BlurBacks = new[] { BlurBack1, BlurBack2 };
             this.BlurImages = new[] { BlurImage1, BlurImage2 };
             this.MirroredBlurSetting = this.Settings.MirroredBlur;
+            this.ZoomBlurSetting = this.Settings.ZoomBlur;
+            this.ChooseByAspectSetting = this.Settings.ChooseByAspect;
+            this.EdgeBlends = new[] { EdgeBlend1, EdgeBlend2 };
+            this.BlurShades = new[] { BlurShade1, BlurShade2 };
+            this.PlainBlurEffects = new[] { BlurEffect1, BlurEffect2 };
+            this.FadeToGrey = this.Settings.FadeToGrey;
             SetBlurredBackground(this.Settings.BlurredBackground);
-            // Recompute where the photos sit, for mirrored blur, when the screen area's size is known or changes
+            // Recompute where the photos sit, for the backgrounds, when the screen area's size is known or changes
             this.RootContainer.SizeChanged += (_, _) =>
             {
                 for (int i = 0; i < this.ImageControls.Length; i++)
-                    UpdateMirror(i);
+                    RefreshBackground(i);
             };
 
             // Wire up the video player
@@ -226,7 +283,12 @@ namespace SlideShowScreenSaver
             // Preview, as the controls may mark the click handled before it bubbles up.
             VideoPlayer.PreviewMouseDown += (_, _) => CancelPendingExit();
 
-            if (this.IsPreviewMode)
+            if (tunePhoto != null)
+            {
+                this.DisplayText.Visibility = Visibility.Collapsed;
+                TuneShowPhoto(tunePhoto);
+            }
+            else if (this.IsPreviewMode)
             {
                 // Preview pane: image-only set, loaded synchronously before showing.
                 // Use the list saved by the last full scan if there is one, as scanning a large folder is slow.
@@ -309,7 +371,7 @@ namespace SlideShowScreenSaver
                 this.InitializeSlideShow();
         }
 
-        private static List<string> ReadMediaListCache(string folder)
+        internal static List<string> ReadMediaListCache(string folder)
         {
             try
             {
@@ -561,7 +623,7 @@ namespace SlideShowScreenSaver
                         return;
                     }
                     imgNew.Source = newSource;
-                    UpdateMirror(this.CurrentCtrlIndex);
+                    RefreshBackground(this.CurrentCtrlIndex);
                     StartKenBurns(imgNew);
 
                     if (_videoIsActive)
@@ -653,49 +715,326 @@ namespace SlideShowScreenSaver
             return null;
         }
 
-        // Turns the blurred background on or off (at startup from the setting, and by B). When on, it's mirrored blur
-        // if that setting is on, otherwise the plain blurred copy.
+        // Turns the blurred background on or off (at startup from the setting, and by B), setting up each photo slot
+        // with its style
         private void SetBlurredBackground(bool on)
         {
             this.BlurredBackgroundOn = on;
-            this.MirroredBlur = on && this.MirroredBlurSetting;
             for (int i = 0; i < this.ImageControls.Length; i++)
+                ConfigureSlot(i, StyleFor(i));
+        }
+
+        // The background style photo slot [index] should have: none when the blurred background is off; otherwise the
+        // chosen style, or with choose by aspect, the one suiting this photo on this screen
+        private BackgroundStyle StyleFor(int index)
+        {
+            if (!this.BlurredBackgroundOn) return BackgroundStyle.None;
+            if (!this.ChooseByAspectSetting)
             {
-                Image photo = this.ImageControls[i];
-                Grid mirror = this.MirrorLayers[i];
-                Border blurBack = this.BlurBacks[i];
-
-                // Remove both kinds of background. Clearing a binding returns the property to its default
-                // (Visible), so hide the layers explicitly.
-                BindingOperations.ClearAllBindings(mirror);
-                mirror.Visibility = Visibility.Collapsed;
-                BindingOperations.ClearAllBindings(blurBack);
-                BindingOperations.ClearBinding(this.BlurImages[i], Image.SourceProperty);
-                blurBack.Visibility = Visibility.Collapsed;
-                photo.ClearValue(UIElement.OpacityMaskProperty);
-
-                if (this.MirroredBlur)
-                {
-                    this.MirrorLayerSets[i] ??= BuildMirrorLayers(mirror);
-                    // The mirror's sharp layer already draws the photo itself (unmirrored, fully shown over the photo's
-                    // area), so the photo control is made to draw nothing. Each slide is then one picture, photo plus
-                    // reflections, fading as a unit; with the photo drawn on top, the old photo's edges showed as lines
-                    // across the new slide during a cross-fade. The photo control stays, as its opacity, visibility and
-                    // transform still drive the mirror.
-                    photo.OpacityMask = Brushes.Transparent;
-                    SetMirrorCache(mirror);
-                    mirror.SetBinding(UIElement.OpacityProperty, new Binding(nameof(UIElement.Opacity)) { Source = photo });
-                    mirror.SetBinding(UIElement.VisibilityProperty, new Binding(nameof(UIElement.Visibility)) { Source = photo });
-                    // Same zoom and pan as the photo (both fill the screen and zoom about its centre), so the
-                    // reflections stay aligned with its edges while it moves
-                    mirror.RenderTransform = photo.RenderTransform;
-                    UpdateMirror(i);
-                }
-                else if (on)
-                {
-                    BindBlurredBackground(blurBack, this.BlurImages[i], photo);
-                }
+                return this.MirroredBlurSetting ? BackgroundStyle.Mirror
+                     : this.ZoomBlurSetting ? BackgroundStyle.Zoom
+                     : BackgroundStyle.Copy;
             }
+
+            // Choose by aspect. On a landscape screen: a landscape photo with space at its sides (narrower than the
+            // screen) gets mirrored edges; a portrait photo, or a landscape photo with space above and below (wider than
+            // the screen), gets zoom blur. On a portrait screen, the same turned sideways.
+            double width = this.RootContainer.ActualWidth;
+            double height = this.RootContainer.ActualHeight;
+            if (this.ImageControls[index].Source is not ImageSource source || source.Width <= 0 || source.Height <= 0 ||
+                width <= 0 || height <= 0)
+                return BackgroundStyle.Zoom;   // not known yet; RefreshBackground decides again once it is
+            bool screenLandscape = width >= height;
+            bool photoLandscape = source.Width >= source.Height;
+            bool spaceAtSides = source.Width / source.Height < width / height;
+            bool mirror = screenLandscape ? photoLandscape && spaceAtSides : !photoLandscape && !spaceAtSides;
+            return mirror ? BackgroundStyle.Mirror : BackgroundStyle.Zoom;
+        }
+
+        // For a newly shown photo, or a new screen size: re-chooses the slot's style if it should change (choose by
+        // aspect), then fits its layers to the photo
+        private void RefreshBackground(int index)
+        {
+            BackgroundStyle style = StyleFor(index);
+            if (style != this.SlotStyles[index])
+                ConfigureSlot(index, style);
+            else
+                UpdateBackground(index);
+        }
+
+        // Sets up photo slot [index]'s background layers for a style: first removing every style's layers and settings,
+        // then adding this style's
+        private void ConfigureSlot(int index, BackgroundStyle style)
+        {
+            this.SlotStyles[index] = style;
+            Image photo = this.ImageControls[index];
+            Grid mirror = this.MirrorLayers[index];
+            Border blurBack = this.BlurBacks[index];
+
+            // Remove both kinds of background. Clearing a binding returns the property to its default
+            // (Visible), so hide the layers explicitly.
+            BindingOperations.ClearAllBindings(mirror);
+            mirror.Visibility = Visibility.Collapsed;
+            BindingOperations.ClearAllBindings(blurBack);
+            BindingOperations.ClearBinding(this.BlurImages[index], Image.SourceProperty);
+            blurBack.Visibility = Visibility.Collapsed;
+            blurBack.CacheMode = null;
+            this.BlurImages[index].Source = null;
+            this.BlurImages[index].Visibility = Visibility.Visible;
+            photo.ClearValue(UIElement.OpacityMaskProperty);
+            photo.Effect = null;
+            photo.CacheMode = null;
+            System.Windows.Shapes.Rectangle edgeBlend = this.EdgeBlends[index];
+            BindingOperations.ClearAllBindings(edgeBlend);
+            edgeBlend.Visibility = Visibility.Collapsed;
+            edgeBlend.Fill = null;
+            edgeBlend.CacheMode = null;
+
+            // The plain blurred copy's look (zoom blur sets its own in UpdateZoomBlur)
+            this.PlainBlurEffects[index].Radius = (this.FadeToGrey ? PlainBlurRadiusFadeToGrey : PlainBlurRadius) * BlurStrength;
+            this.BlurImages[index].Opacity = PlainBlurOpacity;
+            if (this.BlurImages[index].RenderTransform is ScaleTransform blurZoom)
+                blurZoom.ScaleX = blurZoom.ScaleY = 1.15;
+
+            if (style == BackgroundStyle.Mirror)
+            {
+                this.MirrorLayerSets[index] ??= BuildMirrorLayers(mirror);
+                // The mirror's sharp layer already draws the photo itself (unmirrored, fully shown over the photo's
+                // area), so the photo control is made to draw nothing. Each slide is then one picture, photo plus
+                // reflections, fading as a unit; with the photo drawn on top, the old photo's edges showed as lines
+                // across the new slide during a cross-fade. The photo control stays, as its opacity, visibility and
+                // transform still drive the mirror.
+                photo.OpacityMask = Brushes.Transparent;
+                SetMirrorCache(mirror);
+                mirror.SetBinding(UIElement.OpacityProperty, new Binding(nameof(UIElement.Opacity)) { Source = photo });
+                mirror.SetBinding(UIElement.VisibilityProperty, new Binding(nameof(UIElement.Visibility)) { Source = photo });
+                // Same zoom and pan as the photo (both fill the screen and zoom about its centre), so the
+                // reflections stay aligned with its edges while it moves
+                mirror.RenderTransform = photo.RenderTransform;
+            }
+            else if (style == BackgroundStyle.Zoom)
+            {
+                // The blurred copy is set (from a small copy of the photo) in UpdateZoomBlur, so only its fading
+                // and visibility follow the photo
+                blurBack.SetBinding(UIElement.OpacityProperty, new Binding(nameof(UIElement.Opacity)) { Source = photo });
+                blurBack.SetBinding(UIElement.VisibilityProperty, new Binding(nameof(UIElement.Visibility)) { Source = photo });
+                // The blurred background is a finished, pre-blurred picture (see RenderZoomBackground), so it needs
+                // no cache. Draw the photo, with any drop shadow, once into a cached picture, so fades don't re-run
+                // the shadow every frame (with Ken Burns, at its zoom, to stay sharp).
+                photo.CacheMode = new BitmapCache
+                {
+                    RenderAtScale = this.KenBurns ? KenBurnsZoom : 1,
+                    EnableClearType = false,
+                    SnapsToDevicePixels = false
+                };
+                // The edge blend fades, hides and moves with the photo; cached like it (its blur runs once)
+                edgeBlend.SetBinding(UIElement.OpacityProperty, new Binding(nameof(UIElement.Opacity)) { Source = photo });
+                edgeBlend.SetBinding(UIElement.VisibilityProperty, new Binding(nameof(UIElement.Visibility)) { Source = photo });
+                edgeBlend.RenderTransform = photo.RenderTransform;
+                edgeBlend.CacheMode = new BitmapCache
+                {
+                    RenderAtScale = this.KenBurns ? KenBurnsZoom : 1,
+                    EnableClearType = false,
+                    SnapsToDevicePixels = false
+                };
+            }
+            else if (style == BackgroundStyle.Copy)
+            {
+                BindBlurredBackground(blurBack, this.BlurImages[index], photo);
+            }
+            UpdateBackground(index);
+        }
+
+        // Tuning window: show this photo, still (no slide timer)
+        internal void TuneShowPhoto(string path)
+        {
+            this.MediaPathsList = new List<string> { path };
+            this.HistoryList.Clear();
+            this.HistoryIndex = -1;
+            this.TimerChangeSlide.Stop();
+            ShowSlide();
+        }
+
+        // Tuning window: the style of the photo showing ("Copy", "Zoom", "Mirror" or "None")
+        internal string TuneCurrentStyle => this.SlotStyles[this.CurrentCtrlIndex].ToString();
+
+        // Tuning window: redraw the background with these options and the current tuning values
+        internal void TuneApply(bool blurredBackground, bool mirrored, bool zoom, bool chooseByAspect, bool fadeToGrey)
+        {
+            this.MirroredBlurSetting = mirrored;
+            this.ZoomBlurSetting = zoom;
+            this.ChooseByAspectSetting = chooseByAspect;
+            this.FadeToGrey = fadeToGrey;
+            SetBlurredBackground(blurredBackground);
+        }
+
+        // Fits the photo's layers to where photo [index] sits on screen: the mirror layers, or the plain blur's grey fade
+        private void UpdateBackground(int index)
+        {
+            UpdateMirror(index);
+            UpdateZoomBlur(index);
+            UpdateBlurShade(index);
+        }
+
+        // Zoom blur's background as a finished picture: a small copy of the photo scaled to cover a small canvas of
+        // the screen's shape, zoomed in by ZoomScale (so the blur's soft edges fall outside the canvas), blurred, and
+        // rendered once. Blurring at this size and stretching the result over the screen looks the same as blurring at
+        // full size (it's all blur), but costs almost nothing, and the slide show then just shows a picture.
+        private static BitmapSource RenderZoomBackground(BitmapSource smallPhoto, double screenWidth, double screenHeight)
+        {
+            const double canvasWidth = 480;
+            double canvasHeight = Math.Max(1, Math.Round(canvasWidth * screenHeight / screenWidth));
+            var photo = new Image
+            {
+                Source = smallPhoto,
+                Stretch = Stretch.UniformToFill,
+                Width = canvasWidth * ZoomScale,
+                Height = canvasHeight * ZoomScale,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+                Effect = new System.Windows.Media.Effects.BlurEffect
+                {
+                    Radius = ZoomBlurWidthFraction * canvasWidth * ZoomBlurStrength,
+                    KernelType = System.Windows.Media.Effects.KernelType.Gaussian
+                }
+            };
+            var canvas = new Grid { Width = canvasWidth, Height = canvasHeight, ClipToBounds = true, Background = Brushes.Black };
+            canvas.Children.Add(photo);
+            canvas.Measure(new Size(canvasWidth, canvasHeight));
+            canvas.Arrange(new Rect(0, 0, canvasWidth, canvasHeight));
+            var picture = new RenderTargetBitmap((int)canvasWidth, (int)canvasHeight, 96, 96, PixelFormats.Pbgra32);
+            picture.Render(canvas);
+            picture.Freeze();
+            return picture;
+        }
+
+        // Zoom blur's edge blend: fills the layer just under the photo with the photo tiled as mirror images, lined up
+        // with it (so each reflection meets its edge exactly), lightly blurred, and masked to fade out within
+        // ZoomEdgeBlend of the photo's edges on whichever axis has empty space. The photo itself, drawn on top,
+        // stays sharp.
+        private static void UpdateEdgeBlend(System.Windows.Shapes.Rectangle edgeBlend, BitmapSource source, double width, double height)
+        {
+            if (ZoomEdgeBlend < 1)
+            {
+                edgeBlend.Fill = null;
+                return;
+            }
+            Rect photo = PhotoRectOnScreen(source, width, height);
+            // A quarter-size copy: it's blurred anyway, so it looks the same and is cheaper to draw
+            var brush = new ImageBrush(Shrink(source, 0.25))
+            {
+                TileMode = TileMode.FlipXY,
+                Stretch = Stretch.Fill,
+                Viewport = photo,
+                ViewportUnits = BrushMappingMode.Absolute
+            };
+            brush.Freeze();
+            edgeBlend.Fill = brush;
+            edgeBlend.Effect = new System.Windows.Media.Effects.BlurEffect
+            {
+                Radius = ZoomEdgeBlend * ZoomEdgeBlendBlur,
+                KernelType = System.Windows.Media.Effects.KernelType.Gaussian,
+                RenderingBias = System.Windows.Media.Effects.RenderingBias.Performance
+            };
+
+            bool spaceAtSides = photo.Width < width - 1;
+            double length = spaceAtSides ? width : height;
+            double start = (spaceAtSides ? photo.Left : photo.Top) / length;
+            double end = (spaceAtSides ? photo.Right : photo.Bottom) / length;
+            double blend = ZoomEdgeBlend;
+            edgeBlend.OpacityMask = MakeEdgeMask(spaceAtSides, start, end, length,
+                (0, 1.0), (0.3 * blend, 0.75), (0.65 * blend, 0.3), (blend, 0.0));
+        }
+
+        // Zoom blur: if photo [index]'s shape differs enough from the screen's, fills the screen behind it with a
+        // blurred, darkened copy (made from a small copy of the photo), and gives the photo a drop shadow; otherwise
+        // shows the photo alone
+        private void UpdateZoomBlur(int index)
+        {
+            if (this.SlotStyles[index] != BackgroundStyle.Zoom) return;
+            Image photo = this.ImageControls[index];
+            Image blurImage = this.BlurImages[index];
+            double width = this.RootContainer.ActualWidth;
+            double height = this.RootContainer.ActualHeight;
+            if (photo.Source is not BitmapSource source || source.Width <= 0 || source.Height <= 0 || width <= 0 || height <= 0)
+                return;   // no photo yet, or not laid out yet; SizeChanged calls this again
+
+            // How the photo's shape compares with the screen's (1 = the same)
+            double shapeRatio = source.Width / source.Height / (width / height);
+            bool differs = shapeRatio < 1 - ZoomMinShapeDifference || shapeRatio > 1 / (1 - ZoomMinShapeDifference);
+            System.Windows.Shapes.Rectangle edgeBlend = this.EdgeBlends[index];
+            if (!differs)
+            {
+                blurImage.Source = null;
+                blurImage.Visibility = Visibility.Collapsed;
+                photo.Effect = null;
+                edgeBlend.Fill = null;
+                return;
+            }
+            UpdateEdgeBlend(edgeBlend, source, width, height);
+
+            // A finished picture of the background, stretched over the screen: no live blur or zoom needed
+            blurImage.Source = RenderZoomBackground(
+                Shrink(source, ZoomSourceSize / Math.Max(source.PixelWidth, source.PixelHeight)), width, height);
+            blurImage.Visibility = Visibility.Visible;
+            blurImage.Opacity = ZoomBrightness;
+            this.PlainBlurEffects[index].Radius = 0;
+            if (blurImage.RenderTransform is ScaleTransform zoom)
+                zoom.ScaleX = zoom.ScaleY = 1;
+            photo.Effect = ZoomShadowOpacity <= 0 ? null : new System.Windows.Media.Effects.DropShadowEffect
+            {
+                Color = Colors.Black,
+                Direction = 270,   // straight down
+                ShadowDepth = ZoomShadowDepth,
+                BlurRadius = ZoomShadowBlur,
+                Opacity = ZoomShadowOpacity,
+                RenderingBias = System.Windows.Media.Effects.RenderingBias.Performance
+            };
+        }
+
+        // Where a photo sits on a width x height screen: centred and scaled to fit (as Stretch="Uniform")
+        private static Rect PhotoRectOnScreen(ImageSource source, double width, double height)
+        {
+            double scale = Math.Min(width / source.Width, height / source.Height);
+            double photoWidth = source.Width * scale;
+            double photoHeight = source.Height * scale;
+            return new Rect((width - photoWidth) / 2, (height - photoHeight) / 2, photoWidth, photoHeight);
+        }
+
+        // Fade to grey's opacity profile: none at the photo's edge, thickening to solid at 'gap' (the screen's edge),
+        // slowly at first so it doesn't read as a band
+        private static (double Distance, double Opacity)[] FadeToGreyProfile(double gap)
+        {
+            double start = FadeGreyStart * gap;
+            double span = gap - start;
+            return new[] { (0.0, 0.0), (start, 0.0), (start + 0.35 * span, 0.3), (start + 0.7 * span, 0.75), (gap, 1.0) };
+        }
+
+        // Plain blurred background with fade to grey: masks the grey layer behind photo [index] to thicken toward the
+        // screen's edges, on whichever axis has empty space; otherwise hides it
+        private void UpdateBlurShade(int index)
+        {
+            System.Windows.Shapes.Rectangle shade = this.BlurShades[index];
+            BackgroundStyle style = this.SlotStyles[index];
+            bool show = this.FadeToGrey && (style == BackgroundStyle.Copy || style == BackgroundStyle.Zoom);
+            double width = this.RootContainer.ActualWidth;
+            double height = this.RootContainer.ActualHeight;
+            if (!show || this.ImageControls[index].Source is not ImageSource source || source.Width <= 0 || source.Height <= 0
+                || width <= 0 || height <= 0)
+            {
+                shade.Visibility = Visibility.Collapsed;
+                return;
+            }
+
+            Rect photo = PhotoRectOnScreen(source, width, height);
+            bool spaceAtSides = photo.Width < width - 1;
+            double length = spaceAtSides ? width : height;
+            double start = (spaceAtSides ? photo.Left : photo.Top) / length;
+            double end = (spaceAtSides ? photo.Right : photo.Bottom) / length;
+            double gap = spaceAtSides ? photo.Left : photo.Top;
+            shade.Fill = new SolidColorBrush(style == BackgroundStyle.Zoom ? ZoomFadeGreyColour : FadeGreyColour);
+            shade.OpacityMask = MakeEdgeMask(spaceAtSides, start, end, length, FadeToGreyProfile(gap));
+            shade.Visibility = Visibility.Visible;
         }
 
         // Draw a mirror's layers (with their blurs) once into a cached picture, which fades and moves as is; otherwise
@@ -736,10 +1075,17 @@ namespace SlideShowScreenSaver
                 SetKenBurnsPaused(true);
                 this.KenBurnsClocks.Clear();   // so resuming the slide show doesn't restart them
             }
-            if (this.MirroredBlur)
+            // Cached layers are drawn at Ken Burns' zoom when it's on, so they stay sharp when zoomed in
+            for (int i = 0; i < this.ImageControls.Length; i++)
             {
-                foreach (Grid mirror in this.MirrorLayers)
-                    SetMirrorCache(mirror);
+                if (this.SlotStyles[i] == BackgroundStyle.Mirror)
+                    SetMirrorCache(this.MirrorLayers[i]);
+                if (this.SlotStyles[i] == BackgroundStyle.Zoom)
+                {
+                    foreach (UIElement element in new UIElement[] { this.ImageControls[i], this.EdgeBlends[i] })
+                        if (element.CacheMode is BitmapCache cache)
+                            cache.RenderAtScale = this.KenBurns ? KenBurnsZoom : 1;
+                }
             }
             ShowNotice("Ken Burns: " + (this.KenBurns ? "on" : "off"));
         }
@@ -782,18 +1128,18 @@ namespace SlideShowScreenSaver
         // (a scaled-to-fit photo leaves space either at the sides or at the top and bottom).
         private void UpdateMirror(int index)
         {
-            if (!this.MirroredBlur || this.MirrorLayerSets[index] is not MirrorLayerSet layers) return;
+            if (this.SlotStyles[index] != BackgroundStyle.Mirror || this.MirrorLayerSets[index] is not MirrorLayerSet layers) return;
             if (this.ImageControls[index].Source is not BitmapSource source || source.Width <= 0 || source.Height <= 0) return;
             double width = this.RootContainer.ActualWidth;
             double height = this.RootContainer.ActualHeight;
             if (width <= 0 || height <= 0) return;  // not laid out yet; SizeChanged calls this again
 
             // Where the photo sits, in the rectangles' coordinates (they extend MirrorOverhang past each screen edge)
-            double scale = Math.Min(width / source.Width, height / source.Height);
-            double photoWidth = source.Width * scale;
-            double photoHeight = source.Height * scale;
-            double left = (width - photoWidth) / 2 + MirrorOverhang;
-            double top = (height - photoHeight) / 2 + MirrorOverhang;
+            Rect onScreen = PhotoRectOnScreen(source, width, height);
+            double photoWidth = onScreen.Width;
+            double photoHeight = onScreen.Height;
+            double left = onScreen.Left + MirrorOverhang;
+            double top = onScreen.Top + MirrorOverhang;
             var photoRect = new Rect(left, top, photoWidth, photoHeight);
 
             ImageBrush MakeMirrorBrush(BitmapSource image)
@@ -814,7 +1160,8 @@ namespace SlideShowScreenSaver
             double length = spaceAtSides ? width + 2 * MirrorOverhang : height + 2 * MirrorOverhang;
             double start = (spaceAtSides ? left : top) / length;
             double end = (spaceAtSides ? left + photoWidth : top + photoHeight) / length;
-            double screenSide = Math.Min(width, height);
+            // With fade to grey, distances shrink, so the reflections blur sooner
+            double screenSide = Math.Min(width, height) / (this.FadeToGrey ? FadeToGreyMirrorSpeedUp : 1) / MirrorBlurStrength;
             LinearGradientBrush Mask(params (double Distance, double Opacity)[] profile) =>
                 MakeEdgeMask(spaceAtSides, start, end, length, profile);
 
@@ -831,25 +1178,39 @@ namespace SlideShowScreenSaver
             double fadeStart = sharp;
             for (int level = 0; level < MirrorBlurLevels.Length; level++)
             {
-                (double shrink, _, double fadeOutFraction) = MirrorBlurLevels[level];
+                (double shrink, double blurRadius, double fadeOutFraction) = MirrorBlurLevels[level];
                 shrunk = Shrink(shrunk, shrink / shrunkSoFar);
                 shrunkSoFar = shrink;
                 layers.Blurred[level].Fill = MakeMirrorBrush(shrunk);
+                if (layers.Blurred[level].Effect is System.Windows.Media.Effects.BlurEffect blur)
+                    blur.Radius = blurRadius * MirrorBlurStrength;   // (set here too, so the tuning window's changes apply)
                 if (double.IsPositiveInfinity(fadeOutFraction))
                 {
                     layers.Blurred[level].OpacityMask = null;
                 }
                 else
                 {
-                    double fadeOut = fadeOutFraction * screenSide;
+                    // (kept beyond the previous level's fade, in case tuning sets them out of order)
+                    double fadeOut = Math.Max(fadeOutFraction * screenSide, fadeStart + 1);
                     layers.Blurred[level].OpacityMask = Mask((0, 1.0), (fadeStart, 1.0), (fadeOut, 0.0));
                     fadeStart = fadeOut;
                 }
             }
 
-            // Shade: none at the photo's edge, darkening gradually to MirrorShadeMax over 'shade'
-            double shade = MirrorShadeFraction * screenSide;
-            layers.Shade.OpacityMask = Mask((0, 0.0), (0.5 * shade, 0.35 * MirrorShadeMax), (shade, MirrorShadeMax));
+            if (this.FadeToGrey)
+            {
+                // Shade: dark grey, none at the photo's edge, solid at the screen's edge
+                double gap = spaceAtSides ? onScreen.Left : onScreen.Top;
+                layers.Shade.Fill = new SolidColorBrush(MirrorFadeGreyColour);
+                layers.Shade.OpacityMask = Mask(FadeToGreyProfile(gap));
+            }
+            else
+            {
+                // Shade: black, none at the photo's edge, darkening gradually to MirrorShadeMax over 'shade'
+                double shade = MirrorShadeFraction * Math.Min(width, height);
+                layers.Shade.Fill = Brushes.Black;
+                layers.Shade.OpacityMask = Mask((0, 0.0), (0.5 * shade, 0.35 * MirrorShadeMax), (shade, MirrorShadeMax));
+            }
         }
 
         // A smaller copy of an image (scaled by 'factor', but at least a few pixels across), decoded once so drawing it is cheap

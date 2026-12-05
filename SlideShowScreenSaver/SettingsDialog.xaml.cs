@@ -60,10 +60,22 @@ namespace SlideShowScreenSaver
             this.CBBlurredBackground.Checked   += CBBlurredBackground_Changed;
             this.CBBlurredBackground.Unchecked += CBBlurredBackground_Changed;
 
-            this.CBMirroredBlur.IsChecked = this.Settings.MirroredBlur;
-            this.CBMirroredBlur.IsEnabled = this.Settings.BlurredBackground;  // it's a variant of the blurred background
-            this.CBMirroredBlur.Checked   += CBMirroredBlur_Changed;
-            this.CBMirroredBlur.Unchecked += CBMirroredBlur_Changed;
+            // The blurred background's style: mirrored edges takes precedence over zoom blur, as in the slide show
+            bool chooseByAspect = this.Settings.ChooseByAspect;
+            this.RBChooseByAspect.IsChecked = chooseByAspect;
+            this.RBMirroredBlur.IsChecked = !chooseByAspect && this.Settings.MirroredBlur;
+            this.RBZoomBlur.IsChecked = !chooseByAspect && !this.Settings.MirroredBlur && this.Settings.ZoomBlur;
+            this.RBBlurCopy.IsChecked = !chooseByAspect && !this.Settings.MirroredBlur && !this.Settings.ZoomBlur;
+            this.PanelBlurStyle.IsEnabled = this.Settings.BlurredBackground;  // styles of the blurred background
+            this.RBBlurCopy.Checked     += RBBlurStyle_Checked;
+            this.RBZoomBlur.Checked     += RBBlurStyle_Checked;
+            this.RBMirroredBlur.Checked += RBBlurStyle_Checked;
+            this.RBChooseByAspect.Checked += RBBlurStyle_Checked;
+
+            this.CBFadeToGrey.IsChecked = this.Settings.FadeToGrey;
+            this.CBFadeToGrey.IsEnabled = this.Settings.BlurredBackground;  // a variant of the blurred background
+            this.CBFadeToGrey.Checked   += CBFadeToGrey_Changed;
+            this.CBFadeToGrey.Unchecked += CBFadeToGrey_Changed;
 
             this.CBConfirmExit.IsChecked = this.Settings.ConfirmExit;
             this.CBConfirmExit.Checked   += CBConfirmExit_Changed;
@@ -78,12 +90,20 @@ namespace SlideShowScreenSaver
         private void CBBlurredBackground_Changed(object sender, RoutedEventArgs e)
         {
             this.Settings.BlurredBackground = this.CBBlurredBackground.IsChecked == true;
-            this.CBMirroredBlur.IsEnabled = this.CBBlurredBackground.IsChecked == true;
+            this.PanelBlurStyle.IsEnabled = this.CBBlurredBackground.IsChecked == true;
+            this.CBFadeToGrey.IsEnabled = this.CBBlurredBackground.IsChecked == true;
         }
 
-        private void CBMirroredBlur_Changed(object sender, RoutedEventArgs e)
+        private void CBFadeToGrey_Changed(object sender, RoutedEventArgs e)
         {
-            this.Settings.MirroredBlur = this.CBMirroredBlur.IsChecked == true;
+            this.Settings.FadeToGrey = this.CBFadeToGrey.IsChecked == true;
+        }
+
+        private void RBBlurStyle_Checked(object sender, RoutedEventArgs e)
+        {
+            this.Settings.MirroredBlur = this.RBMirroredBlur.IsChecked == true;
+            this.Settings.ZoomBlur = this.RBZoomBlur.IsChecked == true;
+            this.Settings.ChooseByAspect = this.RBChooseByAspect.IsChecked == true;
         }
 
         private void CBConfirmExit_Changed(object sender, RoutedEventArgs e)

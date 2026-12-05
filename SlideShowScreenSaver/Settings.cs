@@ -226,12 +226,64 @@ namespace SlideShowScreenSaver
             get
             {
                 using RegistryKey registryKey = this.OpenRegistryKey();
-                return registryKey.GetBoolean(BlurredBackgroundKey, false);
+                return registryKey.GetBoolean(BlurredBackgroundKey, true);   // on by default: zoom blur with fade to grey
             }
             set
             {
                 using RegistryKey registryKey = this.OpenRegistryKey();
                 registryKey.Write(BlurredBackgroundKey, value);
+            }
+        }
+
+        // Used only with BlurredBackground: a stronger blur that fades to dark grey toward the screen's edges,
+        // so reflections (mirrored mode) and blurred copies are less noticeable in wide empty areas
+        public string FadeToGreyKey = "FadeToGrey";
+        public bool FadeToGrey
+        {
+            get
+            {
+                using RegistryKey registryKey = this.OpenRegistryKey();
+                return registryKey.GetBoolean(FadeToGreyKey, true);   // on by default: zoom blur with fade to grey
+            }
+            set
+            {
+                using RegistryKey registryKey = this.OpenRegistryKey();
+                registryKey.Write(FadeToGreyKey, value);
+            }
+        }
+
+        // Used only with BlurredBackground (and when MirroredBlur is off): the "zoom blur" style - a zoomed-in, heavily
+        // blurred, darkened copy of the photo covering the screen, with a drop shadow under the sharp photo
+        public string ZoomBlurKey = "ZoomBlur";
+        public bool ZoomBlur
+        {
+            get
+            {
+                using RegistryKey registryKey = this.OpenRegistryKey();
+                return registryKey.GetBoolean(ZoomBlurKey, true);   // on by default: zoom blur with fade to grey
+            }
+            set
+            {
+                using RegistryKey registryKey = this.OpenRegistryKey();
+                registryKey.Write(ZoomBlurKey, value);
+            }
+        }
+
+        // Used only with BlurredBackground: the style is chosen for each photo by its shape and the screen's. On a
+        // landscape screen, a landscape photo with space at its sides gets mirrored edges; a portrait photo, or a landscape
+        // photo with space above and below, gets zoom blur. Overrides MirroredBlur and ZoomBlur.
+        public string ChooseByAspectKey = "ChooseByAspect";
+        public bool ChooseByAspect
+        {
+            get
+            {
+                using RegistryKey registryKey = this.OpenRegistryKey();
+                return registryKey.GetBoolean(ChooseByAspectKey, true);   // on by default
+            }
+            set
+            {
+                using RegistryKey registryKey = this.OpenRegistryKey();
+                registryKey.Write(ChooseByAspectKey, value);
             }
         }
 

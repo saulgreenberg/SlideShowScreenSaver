@@ -34,26 +34,35 @@
 
         <!-- Blurred background (setting): behind each photo, an enlarged, blurred and dimmed copy of it fills the
              empty space around it. Each follows its photo's image, opacity and visibility (bound in code when the
-             setting is on), so it fades in and out with its photo. Enlarged so the blur's soft edges are off screen. -->
+             setting is on), so it fades in and out with its photo. Enlarged so the blur's soft edges are off screen.
+             With the fade-to-grey setting, the blur is stronger and fades to dark grey toward the screen's edges. -->
         <Border x:Name="BlurBack1" Visibility="Collapsed" IsHitTestVisible="False" ClipToBounds="True">
-            <Image x:Name="BlurImage1" Stretch="UniformToFill" Opacity="0.55" RenderTransformOrigin="0.5,0.5">
-                <Image.RenderTransform>
-                    <ScaleTransform ScaleX="1.15" ScaleY="1.15" />
-                </Image.RenderTransform>
-                <Image.Effect>
-                    <BlurEffect Radius="60" KernelType="Gaussian" RenderingBias="Performance" />
-                </Image.Effect>
-            </Image>
+            <Grid>
+                <Image x:Name="BlurImage1" Stretch="UniformToFill" Opacity="0.55" RenderTransformOrigin="0.5,0.5">
+                    <Image.RenderTransform>
+                        <ScaleTransform ScaleX="1.15" ScaleY="1.15" />
+                    </Image.RenderTransform>
+                    <Image.Effect>
+                        <BlurEffect x:Name="BlurEffect1" Radius="60" KernelType="Gaussian" RenderingBias="Performance" />
+                    </Image.Effect>
+                </Image>
+                <!-- Fade to grey (setting): dark grey, masked in code to thicken toward the screen's edges -->
+                <Rectangle x:Name="BlurShade1" Visibility="Collapsed" />
+            </Grid>
         </Border>
         <Border x:Name="BlurBack2" Visibility="Collapsed" IsHitTestVisible="False" ClipToBounds="True">
-            <Image x:Name="BlurImage2" Stretch="UniformToFill" Opacity="0.55" RenderTransformOrigin="0.5,0.5">
-                <Image.RenderTransform>
-                    <ScaleTransform ScaleX="1.15" ScaleY="1.15" />
-                </Image.RenderTransform>
-                <Image.Effect>
-                    <BlurEffect Radius="60" KernelType="Gaussian" RenderingBias="Performance" />
-                </Image.Effect>
-            </Image>
+            <Grid>
+                <Image x:Name="BlurImage2" Stretch="UniformToFill" Opacity="0.55" RenderTransformOrigin="0.5,0.5">
+                    <Image.RenderTransform>
+                        <ScaleTransform ScaleX="1.15" ScaleY="1.15" />
+                    </Image.RenderTransform>
+                    <Image.Effect>
+                        <BlurEffect x:Name="BlurEffect2" Radius="60" KernelType="Gaussian" RenderingBias="Performance" />
+                    </Image.Effect>
+                </Image>
+                <!-- Fade to grey (setting): dark grey, masked in code to thicken toward the screen's edges -->
+                <Rectangle x:Name="BlurShade2" Visibility="Collapsed" />
+            </Grid>
         </Border>
 
         <!-- Mirrored blur (experimental setting): behind each photo, layers (built in code) showing the photo tiled as
@@ -62,6 +71,12 @@
              from the photo. Each grid follows its photo's opacity, visibility and Ken Burns zoom and pan. -->
         <Grid x:Name="Mirror1" Visibility="Collapsed" IsHitTestVisible="False" RenderTransformOrigin="0.5,0.5" />
         <Grid x:Name="Mirror2" Visibility="Collapsed" IsHitTestVisible="False" RenderTransformOrigin="0.5,0.5" />
+
+        <!-- Zoom blur's edge blend: just outside the photo's edges, a lightly blurred mirror reflection of it that fades
+             out within a short distance, so the photo's edge runs smoothly into the blurred background. Filled and
+             masked in code; follows its photo's opacity, visibility and Ken Burns zoom and pan. -->
+        <Rectangle x:Name="EdgeBlend1" Visibility="Collapsed" IsHitTestVisible="False" RenderTransformOrigin="0.5,0.5" />
+        <Rectangle x:Name="EdgeBlend2" Visibility="Collapsed" IsHitTestVisible="False" RenderTransformOrigin="0.5,0.5" />
 
         <!--The two images that will hold the slides as they are generated, where animation occurs between them -->
         <Image x:Name="Image1" Stretch="Uniform"  Width="{Binding Path=ActualWidth, ElementName=RootContainer}" Height="{Binding Path=ActualHeight, ElementName=RootContainer}"  RenderTransformOrigin="0.5,0.5" >
