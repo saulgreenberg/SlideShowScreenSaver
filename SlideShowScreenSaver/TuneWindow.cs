@@ -38,7 +38,6 @@ namespace SlideShowScreenSaver
 
         // The sliders and how to read their values, and the values the window started with, for Reset
         private readonly List<(Slider Slider, Func<double> Get)> Sliders = new();
-        private readonly Action RestoreStartingValues = CaptureValues();
 
         // Portrait photos found in the slide show's folders, and the one showing
         // Photos found in the slide show's folders, by shape, not yet shown; and the photos shown, for Back
@@ -49,15 +48,22 @@ namespace SlideShowScreenSaver
         private int ShownIndex = -1;
         private readonly Random Random = new();
 
-        public TuneWindow(Settings settings, string? photo)
+        // standalone: started with /tune (closing it ends the app); otherwise opened by the Advanced button in Settings
+        public TuneWindow(Settings settings, string? photo, bool standalone = true)
         {
             this.Settings = settings;
-            this.Title = "Slide Show Screensaver - background tuning";
+            this.Title = standalone ? "Slide Show Screensaver - background tuning" : "Advanced background settings";
             this.Width = 1500;
             this.Height = 900;
             this.WindowStartupLocation = WindowStartupLocation.CenterScreen;
             // The slide show's own window is never shown, so it wouldn't end the app; closing this window does
-            this.Closed += (_, _) => Application.Current.Shutdown();
+            this.Closed += (_, _) =>
+            {
+                if (standalone)
+                    Application.Current.Shutdown();
+                else
+                    this.SlideShow?.Close();   // the hidden slide show; Settings carries on
+            };
 
             // Without a photo given, show portrait photos from the slide show's folders (the case the background is for)
             if (photo == null)
@@ -104,6 +110,11 @@ namespace SlideShowScreenSaver
 
             // Controls
             var panel = new StackPanel { Margin = new Thickness(10) };
+            panel.Children.Add(new TextBlock
+            {
+                Text = "Adjust how the space around photos is filled. Changes are saved as you make them and used by the screensaver.",
+                TextWrapping = TextWrapping.Wrap, Foreground = Brushes.DimGray, Margin = new Thickness(0, 0, 0, 8)
+            });
             var previous = new Button { Content = "◀ Previous", Padding = new Thickness(6, 3, 6, 3), ToolTip = "Go back to the photo shown before this one" };
             var next = new Button { Content = "Next portrait ▶", Padding = new Thickness(6, 3, 6, 3), Margin = new Thickness(6, 0, 0, 0), ToolTip = "Show another portrait photo from your slide show folders" };
             var choose = new Button { Content = "Choose photo…", Padding = new Thickness(6, 3, 6, 3), Margin = new Thickness(6, 0, 0, 0), ToolTip = "Pick a specific photo to try" };
@@ -150,10 +161,6 @@ namespace SlideShowScreenSaver
 
             // Each style has its own grey and blur strength; these two sliders show and change those of the selected style
             AddHeading(panel, "Main adjustments (for the selected style)");
-            byte startGrey = MainWindow.FadeGreyLevel, startZoomGrey = MainWindow.ZoomFadeGreyLevel, startMirrorGrey = MainWindow.MirrorFadeGreyLevel;
-            double startStrength = MainWindow.BlurStrength, startZoomStrength = MainWindow.ZoomBlurStrength, startMirrorStrength = MainWindow.MirrorBlurStrength;
-            byte startStretchGrey = MainWindow.StretchFadeGreyLevel;
-            double startStretchStrength = MainWindow.StretchBlurStrength;
             AddSlider(panel, "Grey (0 = black, 200 = light grey)",
                 "The colour the empty space fades to at the screen's edges, for the selected style. Needs 'Fade to dark grey' ticked.",
                 0, 200,
@@ -166,8 +173,7 @@ namespace SlideShowScreenSaver
                     else if (IsMirroredSelected) MainWindow.MirrorFadeGreyLevel = grey;
                     else MainWindow.FadeGreyLevel = grey;
                 },
-                "", wholeNumbers: true,
-                start: () => IsStretchSelected ? startStretchGrey : IsZoomSelected ? startZoomGrey : IsMirroredSelected ? startMirrorGrey : startGrey);
+                "", wholeNumbers: true);
             AddSlider(panel, "Blur strength",
                 "Scales the selected style's blur. 2 = twice as blurry; with mirrored edges, the reflections also turn blurry in half the distance.",
                 0.25, 4,
@@ -179,7 +185,7 @@ namespace SlideShowScreenSaver
                     else if (IsMirroredSelected) MainWindow.MirrorBlurStrength = v;
                     else MainWindow.BlurStrength = v;
                 },
-                "×", start: () => IsStretchSelected ? startStretchStrength : IsZoomSelected ? startZoomStrength : IsMirroredSelected ? startMirrorStrength : startStrength);
+                "×");
 
             AddHeading(panel, "Mirrored edges");
             AddSlider(panel, "Sharp reflection fades out by",
@@ -246,13 +252,13 @@ namespace SlideShowScreenSaver
             var reset = new Button
             {
                 Content = "Reset", Padding = new Thickness(6, 3, 6, 3),
-                ToolTip = "Put every slider back to the values this window started with (the screensaver's current defaults)"
+                ToolTip = "Put every slider back to its original default"
             };
             reset.Click += (_, _) => ResetValues();
             var copy = new Button
             {
                 Content = "Copy values", Padding = new Thickness(6, 3, 6, 3), Margin = new Thickness(6, 0, 0, 0),
-                ToolTip = "Copy the values below to the clipboard, to paste back so they can become the screensaver's defaults"
+                ToolTip = "Copy the values below to the clipboard (they're already saved; this is for sharing or keeping a record)"
             };
             copy.Click += (_, _) => Clipboard.SetText(ValuesSummary());
             var endButtons = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 14, 0, 6) };
@@ -313,17 +319,15 @@ namespace SlideShowScreenSaver
             panel.Children.Add(new TextBlock { Text = text, FontWeight = FontWeights.Bold, Margin = new Thickness(0, 14, 0, 2) });
 
         private void AddSlider(Panel panel, string label, string toolTip, double min, double max, Func<double> get,
-            Action<double> set, string units, bool wholeNumbers = false, Func<double>? start = null)
+            Action<double> set, string units, bool wholeNumbers = false)
         {
             var text = new TextBlock { Margin = new Thickness(0, 6, 0, 0), ToolTip = toolTip };
-            var slider = new Slider { Minimum = min, Maximum = max, Value = get(), ToolTip = toolTip + "  (Double-click to reset.)" };
+            var slider = new Slider { Minimum = min, Maximum = max, Value = get(), ToolTip = toolTip + "  (Double-click to reset to its original default.)" };
             this.Sliders.Add((slider, get));
-            // Double-click: back to the value the window started with
-            double startingValue = get();
-            start ??= () => startingValue;
+            // Double-click: back to its original default
             slider.PreviewMouseDoubleClick += (_, e) =>
             {
-                slider.Value = start();
+                slider.Value = BackgroundTuning.OriginalDefault(get);
                 e.Handled = true;
             };
             if (wholeNumbers)
@@ -362,6 +366,7 @@ namespace SlideShowScreenSaver
             this.Settings.StretchEdges = stretch;
             this.Settings.FadeToGrey = fadeToGrey;
             this.SlideShow.TuneApply(blurred, mirrored, zoom, chooseByAspect, stretch, fadeToGrey);
+            BackgroundTuning.Save(this.Settings);   // remembered, and used by the screensaver
             this.ValuesText.Text = ValuesSummary();
         }
 
@@ -401,62 +406,12 @@ namespace SlideShowScreenSaver
             return text.ToString();
         }
 
-        // Reset: put the values back as they were when the window opened, and move the sliders to match
+        // Reset: every value back to its original default (the values built into the program), saved
         private void ResetValues()
         {
-            this.RestoreStartingValues();
-            foreach ((Slider slider, Func<double> get) in this.Sliders)
-                slider.Value = get();   // (its ValueChanged sets the same value again)
-            this.ApplyTimer.Stop();
+            BackgroundTuning.RestoreOriginalDefaults();
+            RefreshSliders();
             Apply();
-        }
-
-        // Records the current tuning values, returning an action that restores them
-        private static Action CaptureValues()
-        {
-            double sharp = MainWindow.MirrorSharpFraction, shadeFraction = MainWindow.MirrorShadeFraction, shadeMax = MainWindow.MirrorShadeMax;
-            byte grey = MainWindow.FadeGreyLevel;
-            double greyStart = MainWindow.FadeGreyStart, speedUp = MainWindow.FadeToGreyMirrorSpeedUp;
-            double plainRadius = MainWindow.PlainBlurRadius, plainRadiusGrey = MainWindow.PlainBlurRadiusFadeToGrey;
-            double plainOpacity = MainWindow.PlainBlurOpacity, strength = MainWindow.BlurStrength;
-            double zoomBrightness = MainWindow.ZoomBrightness, zoomBlur = MainWindow.ZoomBlurWidthFraction, zoomScale = MainWindow.ZoomScale;
-            double shadowOpacity = MainWindow.ZoomShadowOpacity, shadowBlur = MainWindow.ZoomShadowBlur, shadowDepth = MainWindow.ZoomShadowDepth;
-            double zoomShapeDifference = MainWindow.ZoomMinShapeDifference;
-            double edgeBlend = MainWindow.ZoomEdgeBlend, edgeBlendBlur = MainWindow.ZoomEdgeBlendBlur;
-            byte zoomGrey = MainWindow.ZoomFadeGreyLevel, mirrorGrey = MainWindow.MirrorFadeGreyLevel, stretchGrey = MainWindow.StretchFadeGreyLevel;
-            double stretchStrength = MainWindow.StretchBlurStrength, stretchGrowth = MainWindow.StretchBlurGrowth;
-            double zoomStrength = MainWindow.ZoomBlurStrength, mirrorStrength = MainWindow.MirrorBlurStrength;
-            var levels = ((double Shrink, double BlurRadius, double FadeOut)[])MainWindow.MirrorBlurLevels.Clone();
-            return () =>
-            {
-                MainWindow.MirrorSharpFraction = sharp;
-                MainWindow.MirrorShadeFraction = shadeFraction;
-                MainWindow.MirrorShadeMax = shadeMax;
-                MainWindow.FadeGreyLevel = grey;
-                MainWindow.FadeGreyStart = greyStart;
-                MainWindow.FadeToGreyMirrorSpeedUp = speedUp;
-                MainWindow.PlainBlurRadius = plainRadius;
-                MainWindow.PlainBlurRadiusFadeToGrey = plainRadiusGrey;
-                MainWindow.PlainBlurOpacity = plainOpacity;
-                MainWindow.BlurStrength = strength;
-                MainWindow.ZoomBrightness = zoomBrightness;
-                MainWindow.ZoomBlurWidthFraction = zoomBlur;
-                MainWindow.ZoomScale = zoomScale;
-                MainWindow.ZoomShadowOpacity = shadowOpacity;
-                MainWindow.ZoomShadowBlur = shadowBlur;
-                MainWindow.ZoomShadowDepth = shadowDepth;
-                MainWindow.ZoomMinShapeDifference = zoomShapeDifference;
-                MainWindow.ZoomEdgeBlend = edgeBlend;
-                MainWindow.ZoomEdgeBlendBlur = edgeBlendBlur;
-                MainWindow.ZoomFadeGreyLevel = zoomGrey;
-                MainWindow.ZoomBlurStrength = zoomStrength;
-                MainWindow.MirrorFadeGreyLevel = mirrorGrey;
-                MainWindow.MirrorBlurStrength = mirrorStrength;
-                MainWindow.StretchFadeGreyLevel = stretchGrey;
-                MainWindow.StretchBlurStrength = stretchStrength;
-                MainWindow.StretchBlurGrowth = stretchGrowth;
-                Array.Copy(levels, MainWindow.MirrorBlurLevels, levels.Length);
-            };
         }
 
         private void ShowPhoto(string path)

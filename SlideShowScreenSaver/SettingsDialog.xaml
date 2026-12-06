@@ -94,6 +94,9 @@
             <CheckBox Name="CBFadeToGrey" Margin="38,6,5,0" Content="Fade to dark grey at the screen edges"
                       ToolTip="The blurred background fades gradually from the photo's edge to solid dark grey at the edge of the screen" />
             <TextBlock Margin="56,2,5,0" Foreground="DimGray">Darkens the background gradually toward the edges of the screen</TextBlock>
+            <Button Name="ButtonAdvancedBackground" Content="Advanced…" HorizontalAlignment="Left" Margin="38,8,5,0" Padding="10,2"
+                    Click="ButtonAdvancedBackground_Click"
+                    ToolTip="Fine-tune each style's look (grey, blur and more) on a preview of your own photos. Changes are saved and used by the screensaver." />
         </StackPanel>
 
         <Separator Grid.Row="6" Grid.Column="0" Grid.ColumnSpan="2" Margin="5,5,5,5"/>

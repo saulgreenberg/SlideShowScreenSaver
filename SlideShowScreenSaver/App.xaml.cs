@@ -16,6 +16,9 @@ namespace SlideShowScreenSaver
             Library.FFmpegDirectory = AppDomain.CurrentDomain.BaseDirectory;
 
             Settings settings = new Settings();
+            // The blurred backgrounds' adjusted values (from the Advanced window), over the original defaults
+            BackgroundTuning.CaptureOriginalDefaults();
+            BackgroundTuning.Load(settings);
             if (e.Args.Length == 0 || e.Args[0].ToLower().StartsWith("/s"))
             {
                 foreach (Screen s in Screen.AllScreens)
@@ -74,6 +77,8 @@ namespace SlideShowScreenSaver
             {
                 SettingsDialog dialog = new SettingsDialog(settings);
                 dialog.ShowDialog(); // We don't bother with a result, as settings are changed dynamically.
+                // End here, even if a window the Advanced button opened (and hid) is still around
+                Current.Shutdown();
             }
         }
 

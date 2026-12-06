@@ -287,6 +287,23 @@ namespace SlideShowScreenSaver
             }
         }
 
+        // The blurred backgrounds' adjusted values from the Advanced window, as "name=value;..." (see BackgroundTuning);
+        // empty means the original defaults
+        public string BackgroundTuningKey = "BackgroundTuning";
+        public string BackgroundTuning
+        {
+            get
+            {
+                using RegistryKey registryKey = this.OpenRegistryKey();
+                return registryKey.GetString(BackgroundTuningKey, string.Empty);
+            }
+            set
+            {
+                using RegistryKey registryKey = this.OpenRegistryKey();
+                registryKey.Write(BackgroundTuningKey, value);
+            }
+        }
+
         // Used only with BlurredBackground (and not ChooseByAspect): the photo's edge pixels are stretched
         // out to the screen's edge, increasingly blurred and fading to grey. Overrides MirroredBlur and ZoomBlur.
         public string StretchEdgesKey = "StretchEdges";

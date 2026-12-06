@@ -34,6 +34,7 @@ When the slide show is paused (space bar):
           - **Stretched edges**: the photo's edge pixels are stretched straight out to the edge of the screen, blurred more the further out, so the space takes on the colours along the photo's edge.
           - **Blurred copy**: a blurred, dimmed copy of the photo behind it.
      - whether the blurred background should fade to dark grey toward the edges of the screen (on by default)
+     - **Advanced…**: fine-tune each style's look (its grey, blur strength and more) with sliders, on a full-screen preview of your own photos. Changes are saved and used by the screen saver; Reset (or double-clicking a slider) returns to the original defaults.
      - choose whether the slide show should include videos
      - set a duration for limiting video playback length (optional)
      - whether or not to show the image file / folder name, and if so whether some or all of the file path should be included.

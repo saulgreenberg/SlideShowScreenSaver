@@ -56,27 +56,15 @@ namespace SlideShowScreenSaver
             this.CBKenBurns.Checked   += CBKenBurns_Changed;
             this.CBKenBurns.Unchecked += CBKenBurns_Changed;
 
-            this.CBBlurredBackground.IsChecked = this.Settings.BlurredBackground;
+            ShowBackgroundSettings();
             this.CBBlurredBackground.Checked   += CBBlurredBackground_Changed;
             this.CBBlurredBackground.Unchecked += CBBlurredBackground_Changed;
-
-            // The blurred background's style: mirrored edges takes precedence over zoom blur, as in the slide show
-            bool chooseByAspect = this.Settings.ChooseByAspect;
-            bool stretch = !chooseByAspect && this.Settings.StretchEdges;
-            this.RBChooseByAspect.IsChecked = chooseByAspect;
-            this.RBStretchEdges.IsChecked = stretch;
-            this.RBMirroredBlur.IsChecked = !chooseByAspect && !stretch && this.Settings.MirroredBlur;
-            this.RBZoomBlur.IsChecked = !chooseByAspect && !stretch && !this.Settings.MirroredBlur && this.Settings.ZoomBlur;
-            this.RBBlurCopy.IsChecked = !chooseByAspect && !stretch && !this.Settings.MirroredBlur && !this.Settings.ZoomBlur;
-            this.PanelBlurStyle.IsEnabled = this.Settings.BlurredBackground;  // styles of the blurred background
             this.RBBlurCopy.Checked     += RBBlurStyle_Checked;
             this.RBZoomBlur.Checked     += RBBlurStyle_Checked;
             this.RBMirroredBlur.Checked += RBBlurStyle_Checked;
             this.RBChooseByAspect.Checked += RBBlurStyle_Checked;
             this.RBStretchEdges.Checked += RBBlurStyle_Checked;
 
-            this.CBFadeToGrey.IsChecked = this.Settings.FadeToGrey;
-            this.CBFadeToGrey.IsEnabled = this.Settings.BlurredBackground;  // a variant of the blurred background
             this.CBFadeToGrey.Checked   += CBFadeToGrey_Changed;
             this.CBFadeToGrey.Unchecked += CBFadeToGrey_Changed;
 
@@ -92,18 +80,58 @@ namespace SlideShowScreenSaver
 
         private void CBBlurredBackground_Changed(object sender, RoutedEventArgs e)
         {
+            if (this.ShowingBackgroundSettings) return;
             this.Settings.BlurredBackground = this.CBBlurredBackground.IsChecked == true;
             this.PanelBlurStyle.IsEnabled = this.CBBlurredBackground.IsChecked == true;
             this.CBFadeToGrey.IsEnabled = this.CBBlurredBackground.IsChecked == true;
         }
 
+        // Shows the blurred background settings (at the start, and after the Advanced window, which can change them)
+        private void ShowBackgroundSettings()
+        {
+            this.ShowingBackgroundSettings = true;   // so the controls' change handlers don't save half-set values
+            try
+            {
+                this.CBBlurredBackground.IsChecked = this.Settings.BlurredBackground;
+                // The style: choose by aspect, else stretched edges, else mirrored edges, else zoom blur, as in the slide show
+                bool chooseByAspect = this.Settings.ChooseByAspect;
+                bool stretch = !chooseByAspect && this.Settings.StretchEdges;
+                bool mirrored = !chooseByAspect && !stretch && this.Settings.MirroredBlur;
+                bool zoom = !chooseByAspect && !stretch && !mirrored && this.Settings.ZoomBlur;
+                this.RBChooseByAspect.IsChecked = chooseByAspect;
+                this.RBStretchEdges.IsChecked = stretch;
+                this.RBMirroredBlur.IsChecked = mirrored;
+                this.RBZoomBlur.IsChecked = zoom;
+                this.RBBlurCopy.IsChecked = !chooseByAspect && !stretch && !mirrored && !zoom;
+                this.PanelBlurStyle.IsEnabled = this.Settings.BlurredBackground;  // styles of the blurred background
+                this.CBFadeToGrey.IsChecked = this.Settings.FadeToGrey;
+                this.CBFadeToGrey.IsEnabled = this.Settings.BlurredBackground;   // a variant of the blurred background
+            }
+            finally
+            {
+                this.ShowingBackgroundSettings = false;
+            }
+        }
+        private bool ShowingBackgroundSettings;
+
+        // Advanced: the window for fine-tuning the backgrounds (with a preview), whose values are saved and used by the
+        // screensaver; it can also change the style settings, so show them again afterwards
+        private void ButtonAdvancedBackground_Click(object sender, RoutedEventArgs e)
+        {
+            var advanced = new TuneWindow(this.Settings, null, standalone: false) { Owner = this };
+            advanced.ShowDialog();
+            ShowBackgroundSettings();
+        }
+
         private void CBFadeToGrey_Changed(object sender, RoutedEventArgs e)
         {
+            if (this.ShowingBackgroundSettings) return;
             this.Settings.FadeToGrey = this.CBFadeToGrey.IsChecked == true;
         }
 
         private void RBBlurStyle_Checked(object sender, RoutedEventArgs e)
         {
+            if (this.ShowingBackgroundSettings) return;
             this.Settings.MirroredBlur = this.RBMirroredBlur.IsChecked == true;
             this.Settings.ZoomBlur = this.RBZoomBlur.IsChecked == true;
             this.Settings.ChooseByAspect = this.RBChooseByAspect.IsChecked == true;

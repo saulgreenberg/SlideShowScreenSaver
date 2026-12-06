@@ -37,6 +37,7 @@ namespace SlideShowScreenSaver
         private System.Drawing.Point LastCursorPosition;
 
         private readonly bool IsPreviewMode;
+        private readonly bool IsTuneMode;   // hosted by the Advanced (tuning) window
 
         // Confirm exit: with the setting on, the first non-shortcut key or mouse press beeps and shows a notice;
         // pressing any non-shortcut key or mouse button again within ExitConfirmSeconds exits.
@@ -219,6 +220,7 @@ namespace SlideShowScreenSaver
             InitializeComponent();
             this.Settings = settings;
             this.IsPreviewMode = isPreviewMode || tunePhoto != null;
+            this.IsTuneMode = tunePhoto != null;
             MainWindow.MainWindowAccess = this;
 
             this.TransitionType = TransitionEffects[this.TransitionEffectIndex];
@@ -861,7 +863,10 @@ namespace SlideShowScreenSaver
             }
             else if (style == BackgroundStyle.Copy)
             {
-                BindBlurredBackground(blurBack, this.BlurImages[index], photo);
+                // The blurred copy is a finished picture (made in UpdateBlurCopy), so only its fading and visibility
+                // follow the photo
+                blurBack.SetBinding(UIElement.OpacityProperty, new Binding(nameof(UIElement.Opacity)) { Source = photo });
+                blurBack.SetBinding(UIElement.VisibilityProperty, new Binding(nameof(UIElement.Visibility)) { Source = photo });
             }
             else if (style == BackgroundStyle.Stretch)
             {
@@ -902,6 +907,7 @@ namespace SlideShowScreenSaver
         {
             UpdateMirror(index);
             UpdateZoomBlur(index);
+            UpdateBlurCopy(index);
             UpdateStretch(index);
             UpdateBlurShade(index);
         }
@@ -1062,11 +1068,40 @@ namespace SlideShowScreenSaver
             return result;
         }
 
+        // Blurred copy: a blurred, dimmed copy of photo [index] covering the screen behind it, made as a finished picture
+        private void UpdateBlurCopy(int index)
+        {
+            if (this.SlotStyles[index] != BackgroundStyle.Copy) return;
+            Image blurImage = this.BlurImages[index];
+            double width = this.RootContainer.ActualWidth;
+            double height = this.RootContainer.ActualHeight;
+            if (this.ImageControls[index].Source is not BitmapSource source || source.Width <= 0 || source.Height <= 0 ||
+                width <= 0 || height <= 0)
+                return;   // no photo yet, or not laid out yet; SizeChanged calls this again
+            double radius = (this.FadeToGrey ? PlainBlurRadiusFadeToGrey : PlainBlurRadius) * BlurStrength;
+            blurImage.Source = RenderBlurredBackground(
+                Shrink(source, ZoomSourceSize / Math.Max(source.PixelWidth, source.PixelHeight)), width, height,
+                1.15, radius / width);
+            blurImage.Opacity = PlainBlurOpacity;
+            this.PlainBlurEffects[index].Radius = 0;
+            if (blurImage.RenderTransform is ScaleTransform zoom)
+                zoom.ScaleX = zoom.ScaleY = 1;
+        }
+
         // Zoom blur's background as a finished picture: a small copy of the photo scaled to cover a small canvas of
         // the screen's shape, zoomed in by ZoomScale (so the blur's soft edges fall outside the canvas), blurred, and
         // rendered once. Blurring at this size and stretching the result over the screen looks the same as blurring at
         // full size (it's all blur), but costs almost nothing, and the slide show then just shows a picture.
-        private static BitmapSource RenderZoomBackground(BitmapSource smallPhoto, double screenWidth, double screenHeight)
+        private static BitmapSource RenderZoomBackground(BitmapSource smallPhoto, double screenWidth, double screenHeight) =>
+            RenderBlurredBackground(smallPhoto, screenWidth, screenHeight, ZoomScale, ZoomBlurWidthFraction * ZoomBlurStrength);
+
+        // A blurred background as a finished picture (used by zoom blur and the blurred copy): a small copy of the photo
+        // scaled to cover a small canvas of the screen's shape, zoomed in by 'zoom' (so the blur's soft edges fall outside
+        // the canvas), blurred by 'blurWidthFraction' of the width, and rendered once. Shown stretched over the screen, it
+        // looks the same as blurring at full size, needs no live blur effect (whose intermediate picture WPF clips to the
+        // screen's work area, leaving a band at the bottom), and costs almost nothing.
+        private static BitmapSource RenderBlurredBackground(BitmapSource smallPhoto, double screenWidth, double screenHeight,
+            double zoom, double blurWidthFraction)
         {
             const double canvasWidth = 480;
             double canvasHeight = Math.Max(1, Math.Round(canvasWidth * screenHeight / screenWidth));
@@ -1074,13 +1109,13 @@ namespace SlideShowScreenSaver
             {
                 Source = smallPhoto,
                 Stretch = Stretch.UniformToFill,
-                Width = canvasWidth * ZoomScale,
-                Height = canvasHeight * ZoomScale,
+                Width = canvasWidth * zoom,
+                Height = canvasHeight * zoom,
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center,
                 Effect = new System.Windows.Media.Effects.BlurEffect
                 {
-                    Radius = ZoomBlurWidthFraction * canvasWidth * ZoomBlurStrength,
+                    Radius = blurWidthFraction * canvasWidth,
                     KernelType = System.Windows.Media.Effects.KernelType.Gaussian
                 }
             };
@@ -1274,15 +1309,6 @@ namespace SlideShowScreenSaver
                 }
             }
             ShowNotice("Ken Burns: " + (this.KenBurns ? "on" : "off"));
-        }
-
-        // Makes a blurred background layer follow its photo: the same image, and the photo's opacity (including
-        // its fade animations) and visibility
-        private static void BindBlurredBackground(Border background, Image blurredImage, Image photo)
-        {
-            blurredImage.SetBinding(Image.SourceProperty, new Binding(nameof(Image.Source)) { Source = photo });
-            background.SetBinding(UIElement.OpacityProperty, new Binding(nameof(UIElement.Opacity)) { Source = photo });
-            background.SetBinding(UIElement.VisibilityProperty, new Binding(nameof(UIElement.Visibility)) { Source = photo });
         }
 
         // Mirrored blur: creates the layers in a mirror grid, bottom to top: blur levels heaviest first, sharp, shade
@@ -1951,6 +1977,8 @@ namespace SlideShowScreenSaver
 
         private async void Window_Closing(object? sender, CancelEventArgs e)
         {
+            // The Advanced window's hidden slide show just closes, without ending the app (Settings is still open)
+            if (this.IsTuneMode) return;
             if (_isClosing) return;
             e.Cancel = true;
             _isClosing = true;
