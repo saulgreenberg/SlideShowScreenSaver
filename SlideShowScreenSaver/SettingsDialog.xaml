@@ -218,6 +218,12 @@
                     </ListItem>
                     <ListItem>
                         <Paragraph>
+                            <Bold>End or E:</Bold>
+                            after going back, jump to the newest slide
+                        </Paragraph>
+                    </ListItem>
+                    <ListItem>
+                        <Paragraph>
                             <Bold>M:</Bold>
                             play only the current photo's folder / return to all
                         </Paragraph>

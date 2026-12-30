@@ -493,7 +493,7 @@ namespace SlideShowScreenSaver
 
         // Resume from a Space-bar pause.
         // Video: resumes the current video and restarts the clip timer.
-        // Image: advances immediately to the next slide.
+        // Image: advances immediately to the next slide (the next one in the history if the arrow keys went back).
         private void Start()
         {
             _isPaused = false;
@@ -554,6 +554,17 @@ namespace SlideShowScreenSaver
                 TimerResumeAfterPause.Start();
         }
 
+        // End or E pressed: jump to the newest slide in the history (where the show had got to before the arrow keys went back).
+        // Does nothing if that slide is already showing.
+        private void GoToNewestSlide()
+        {
+            int newestIndex = this.HistoryList.Count - 1;
+            if (this.HistoryIndex >= newestIndex) return;
+            // Step to it as → would from the slide just before it, with the same timer handling and quick fade
+            this.HistoryIndex = newestIndex - 1;
+            Navigate(DirectionEnum.Next);
+        }
+
         public void ShowSlide() => ShowSlide(false, DirectionEnum.None);
 
         public void ShowSlide(bool fromHistoryList, DirectionEnum direction)
@@ -591,6 +602,14 @@ namespace SlideShowScreenSaver
                     if (this.HistoryIndex > 0)
                         this.HistoryIndex--;
                 }
+                else if (!fromHistoryList && !this.IsFolderMode && this.HistoryIndex + 1 < historyListCount)
+                {
+                    // The show moved on by itself (timer, resume, video end) while back in the history after the arrow keys:
+                    // continue forward through the slides already seen, so none is skipped and ← still shows the slide before.
+                    // In folder mode the folder's next file is shown instead, as M asked for that folder.
+                    this.HistoryIndex++;
+                    fromHistoryList = true;
+                }
 
                 if (fromHistoryList && this.HistoryIndex < historyListCount)
                 {
@@ -609,15 +628,10 @@ namespace SlideShowScreenSaver
                     }
                     this.CurrentSlidePath = slidePath;
                     this.HistoryList.Add(this.CurrentSlidePath);
-                    if (historyListCount == this.MaxHistoryItems)
-                    {
+                    if (this.HistoryList.Count > this.MaxHistoryItems)
                         this.HistoryList.RemoveAt(0);
-                        this.HistoryIndex = this.MaxHistoryItems - 1;
-                    }
-                    else
-                    {
-                        this.HistoryIndex++;
-                    }
+                    // The new slide is at the end of the history (in folder mode, the marker may have been further back)
+                    this.HistoryIndex = this.HistoryList.Count - 1;
                 }
 
                 if (IsVideoFile(this.CurrentSlidePath))
@@ -1782,6 +1796,7 @@ namespace SlideShowScreenSaver
             {
                 ("Space", "Pause / resume the slide show"),
                 ("← / →", "Previous / next slide"),
+                ("End / E", "Jump to the newest slide (after going back)"),
                 ("M", "Play only this photo's folder / return to all"),
                 ("B", "Blurred background on / off"),
                 ("K", "Ken Burns effect on / off"),
@@ -1927,7 +1942,7 @@ namespace SlideShowScreenSaver
                 return;
             }
 
-            if (e.Key is Key.Space or Key.Left or Key.Right or Key.M or Key.B or Key.K or Key.OemQuestion)
+            if (e.Key is Key.Space or Key.Left or Key.Right or Key.End or Key.E or Key.M or Key.B or Key.K or Key.OemQuestion)
                 CancelPendingExit();
 
             switch (e.Key)
@@ -1951,6 +1966,10 @@ namespace SlideShowScreenSaver
                     break;
                 case Key.Right:
                     Navigate(DirectionEnum.Next);
+                    break;
+                case Key.End:
+                case Key.E:
+                    GoToNewestSlide();
                     break;
                 case Key.M:
                     ToggleFolderMode();
