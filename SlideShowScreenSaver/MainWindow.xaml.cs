@@ -47,9 +47,13 @@ namespace SlideShowScreenSaver
         private bool ExitIsPending;
         private static SoundPlayer? ExitBeep;
 
-        // Help (? key): the shortcut summary is shown for this long, or until ? is pressed again
-        private const int HelpSeconds = 8;
+        // Help (? or H key): what the slide show does and its shortcut keys, shown for this long or until a key is
+        // pressed, then faded out over HelpFadeSeconds. The slide show is held while it shows.
+        private const int HelpSeconds = 10;
+        private const double HelpFadeSeconds = 0.75;
         private readonly DispatcherTimer TimerHideHelp;
+        private bool _helpShowing;      // shown and not yet fading out
+        private bool _pausedForHelp;    // the help paused a playing slide show, so hiding it resumes the show
 
         private string? CurrentSlidePath;
 
@@ -1756,6 +1760,14 @@ namespace SlideShowScreenSaver
         public void Window_MouseDown(object? sender, MouseButtonEventArgs e)
         {
             if (this.IsPreviewMode) return;
+            // A click while the help shows just hides it
+            if (_helpShowing)
+            {
+                e.Handled = true;
+                CancelPendingExit();
+                HideHelp();
+                return;
+            }
             // When paused on a video, clicks on this screen reach the video controls, not screensaver exit
             if (_isPaused && _videoIsActive && sender is not Blackout) return;
             // The overlay and the window both handle MouseDown; stop the click reaching the second one
@@ -1781,73 +1793,137 @@ namespace SlideShowScreenSaver
             ShowNotice("To exit, press a key or click again", ExitConfirmSeconds);
         }
 
-        // ?: shows the shortcut summary, or hides it if it's showing
-        private void ToggleHelp()
-        {
-            if (this.HelpOverlay.Visibility == Visibility.Visible)
-                HideHelp();
-            else
-                ShowHelp();
-        }
-
+        // ? or H: shows what the slide show does and its shortcut keys (the same text as the Settings dialog), holding
+        // the slide show while it's read. It hides after HelpSeconds or at the next key or click.
         private void ShowHelp()
         {
-            (string Keys, string Action)[] shortcuts =
-            {
-                ("Space", "Pause / resume the slide show"),
-                ("← / →", "Previous / next slide"),
-                ("End / E", "Jump to the newest slide (after going back)"),
-                ("M", "Play only this photo's folder / return to all"),
-                ("B", "Blurred background on / off"),
-                ("K", "Ken Burns effect on / off"),
-                ("?", "Show / hide this help"),
-                ("Esc", "Exit"),
-                ("Any other key or click", this.ConfirmExit ? "Exit (press twice)" : "Exit")
-            };
-
-            // Sized from the display text's font size, so it suits the screen
+            // Sized from the display text's font size, so it suits the screen; the width is limited so the
+            // descriptions wrap into a readable column
             double fontSize = Math.Max(16, this.Settings.DisplayFontSize * 0.8);
+            this.HelpOverlay.MaxWidth = Math.Min(this.ActualWidth * 0.85, fontSize * 48);
             this.HelpGrid.Children.Clear();
             this.HelpGrid.RowDefinitions.Clear();
-            AddHelpRow("Shortcut keys", "", bold: true);
-            foreach ((string keys, string action) in shortcuts)
-                AddHelpRow(keys, action, bold: false);
 
-            void AddHelpRow(string keys, string action, bool bold)
+            AddHeading("What it does", topMargin: 0);
+            foreach (string item in HelpText.WhatItDoes)
+                AddBullet(item);
+            AddHeading("Shortcut keys", topMargin: 14);
+            foreach ((string keys, string action) in HelpText.Shortcuts)
+                AddRow(keys, action);
+
+            void AddHeading(string text, double topMargin)
+            {
+                TextBlock heading = MakeText(text, Brushes.White, bold: true);
+                heading.Margin = new Thickness(0, topMargin, 0, 6);
+                Grid.SetColumnSpan(heading, 2);
+                AddToNewRow(heading);
+            }
+
+            // A bullet point across both columns, its text just after the bullet (not lined up with the shortcuts'
+            // descriptions), with a little space below it
+            void AddBullet(string text)
+            {
+                TextBlock bullet = MakeText("•", Brushes.Gold, bold: true);
+                bullet.Margin = new Thickness(0, 0, 10, 0);
+                DockPanel.SetDock(bullet, Dock.Left);
+                TextBlock body = MakeText(text, Brushes.White, bold: false);
+                body.TextWrapping = TextWrapping.Wrap;
+                var panel = new DockPanel { Margin = new Thickness(0, 2, 0, 8) };
+                panel.Children.Add(bullet);
+                panel.Children.Add(body);
+                Grid.SetColumnSpan(panel, 2);
+                AddToNewRow(panel);
+            }
+
+            void AddRow(string keys, string action)
+            {
+                TextBlock keyText = MakeText(keys, Brushes.Gold, bold: true);
+                keyText.Margin = new Thickness(0, 2, 24, 2);
+                TextBlock actionText = MakeText(action, Brushes.White, bold: false);
+                actionText.Margin = new Thickness(0, 2, 0, 2);
+                actionText.TextWrapping = TextWrapping.Wrap;
+                Grid.SetColumn(actionText, 1);
+                AddToNewRow(keyText, actionText);
+            }
+
+            TextBlock MakeText(string text, Brush foreground, bool bold) => new()
+            {
+                Text = text, Foreground = foreground, FontFamily = new FontFamily("Segoe UI"), FontSize = fontSize,
+                FontWeight = bold ? FontWeights.Bold : FontWeights.Normal
+            };
+
+            void AddToNewRow(params UIElement[] elements)
             {
                 int row = this.HelpGrid.RowDefinitions.Count;
                 this.HelpGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-                var keyText = new TextBlock
+                foreach (UIElement element in elements)
                 {
-                    Text = keys, Foreground = Brushes.Gold, FontFamily = new FontFamily("Segoe UI"), FontSize = fontSize,
-                    FontWeight = FontWeights.Bold, Margin = new Thickness(0, 2, 30, bold ? 10 : 2)
-                };
-                var actionText = new TextBlock
-                {
-                    Text = action, Foreground = Brushes.White, FontFamily = new FontFamily("Segoe UI"), FontSize = fontSize,
-                    Margin = new Thickness(0, 2, 0, 2)
-                };
-                if (bold)
-                {
-                    keyText.Foreground = Brushes.White;
-                    Grid.SetColumnSpan(keyText, 2);
+                    Grid.SetRow(element, row);
+                    this.HelpGrid.Children.Add(element);
                 }
-                Grid.SetRow(keyText, row);
-                Grid.SetRow(actionText, row);
-                Grid.SetColumn(actionText, 1);
-                this.HelpGrid.Children.Add(keyText);
-                if (!bold) this.HelpGrid.Children.Add(actionText);
             }
 
+            // Show it at once, even if an earlier one is still fading out
+            this.HelpOverlay.BeginAnimation(UIElement.OpacityProperty, null);
+            this.HelpOverlay.Opacity = 1;
             this.HelpOverlay.Visibility = Visibility.Visible;
+            _helpShowing = true;
+            PauseForHelp();
             this.TimerHideHelp.Stop();
             this.TimerHideHelp.Start();
         }
 
+        // Fades the help out and resumes the slide show if the help paused it
         private void HideHelp()
         {
             this.TimerHideHelp.Stop();
-            this.HelpOverlay.Visibility = Visibility.Collapsed;
+            if (!_helpShowing) return;
+            _helpShowing = false;
+
+            var fade = new DoubleAnimation(this.HelpOverlay.Opacity, 0, new Duration(TimeSpan.FromSeconds(HelpFadeSeconds)));
+            fade.Completed += (_, _) =>
+            {
+                if (_helpShowing) return;   // shown again while fading
+                this.HelpOverlay.BeginAnimation(UIElement.OpacityProperty, null);
+                this.HelpOverlay.Opacity = 1;
+                this.HelpOverlay.Visibility = Visibility.Collapsed;
+            };
+            this.HelpOverlay.BeginAnimation(UIElement.OpacityProperty, fade);
+            ResumeAfterHelp();
+        }
+
+        // Holds a playing slide show while the help shows: no slide changes, Ken Burns motion and any video paused.
+        // Unlike a Space pause it doesn't unmute or show video controls, and has no auto-resume countdown.
+        // A show already paused with Space is left as it is.
+        private void PauseForHelp()
+        {
+            if (_isPaused) return;
+            _pausedForHelp = true;
+            _isPaused = true;
+            TimerChangeSlide.Stop();
+            StopClipTimer();
+            SetKenBurnsPaused(true);
+            if (_videoIsActive)
+                _ = VideoPlayer.Pause();
+        }
+
+        private void ResumeAfterHelp()
+        {
+            if (!_pausedForHelp) return;
+            _pausedForHelp = false;
+            _isPaused = false;
+            SetKenBurnsPaused(false);
+            if (_videoIsActive)
+            {
+                // A video that finished opening while held may have shown its paused controls
+                HideVideoControls();
+                _ = VideoPlayer.Play();
+                StartClipTimer();
+            }
+            else
+            {
+                TimerChangeSlide.Start();
+            }
         }
 
         // Shows a short notice at the bottom centre: fully visible for a second, then fading away over the rest of
@@ -1942,7 +2018,17 @@ namespace SlideShowScreenSaver
                 return;
             }
 
-            if (e.Key is Key.Space or Key.Left or Key.Right or Key.End or Key.E or Key.M or Key.B or Key.K or Key.OemQuestion)
+            // While the help shows, any key (other than Esc) just hides it. A held-down key's repeats are ignored, so
+            // holding the key that showed it doesn't hide it at once.
+            if (_helpShowing)
+            {
+                e.Handled = true;
+                CancelPendingExit();
+                if (!e.IsRepeat) HideHelp();
+                return;
+            }
+
+            if (e.Key is Key.Space or Key.Left or Key.Right or Key.End or Key.E or Key.M or Key.B or Key.K or Key.OemQuestion or Key.H)
                 CancelPendingExit();
 
             switch (e.Key)
@@ -1981,7 +2067,8 @@ namespace SlideShowScreenSaver
                     if (!e.IsRepeat) ToggleKenBurns();
                     break;
                 case Key.OemQuestion:   // the ? / key, with or without Shift
-                    if (!e.IsRepeat) ToggleHelp();
+                case Key.H:
+                    if (!e.IsRepeat) ShowHelp();
                     break;
                 default:
                     e.Handled = true;
@@ -2071,6 +2158,8 @@ namespace SlideShowScreenSaver
         private string DisplayTextBasedOnSettings(Settings settings, string? path, bool isPlaying)
         {
             if (path == null) return string.Empty;
+            // The help holds the show only while it's read, so the caption doesn't say paused
+            if (_pausedForHelp) isPlaying = true;
 
             // "paused" holds every suffix: the folder-mode note, then the pause dots
             string paused = (this.IsFolderMode ? $" - folder mode ({this.FolderModeQueue!.Count} left)" : string.Empty)

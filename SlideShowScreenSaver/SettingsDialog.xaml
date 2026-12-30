@@ -181,86 +181,12 @@
                     <Bold>What it does</Bold>
                 </Paragraph>
 
-                <List Margin="0,0,0,0">
-                    <ListItem>
-                        <Paragraph>
-                            Plays a slide show of photos (JPEG, HEIC) and videos, randomly selected from one or more folders and their sub-folders.
-                        </Paragraph>
-                    </ListItem>
-                    <ListItem>
-                        <Paragraph>
-                            Photos cross-dissolve, with an optional slow zoom and pan (Ken Burns); the space around a photo can be filled with a blurred background
-                        </Paragraph>
-                    </ListItem>
-                    <ListItem>
-                        <Paragraph>
-                            Works over large numbers of images (e.g., many thousands)
-                        </Paragraph>
-                    </ListItem>
-                </List>
+                <!-- Both lists are filled in code from HelpText, which the slide show's help overlay (? or H) also shows -->
+                <List Name="ListWhatItDoes" Margin="0,0,0,0" />
                 <Paragraph Margin="0,5,0,0">
                     <Bold>Shortcuts</Bold>
                 </Paragraph>
-                <List Margin="0,0,0,0">
-                    <ListItem>
-                        <Paragraph>
-                            <Bold>Spacebar:</Bold>
-                            Pause / resume the slide show
-                        </Paragraph>
-                    </ListItem>
-                    <ListItem>
-                        <Paragraph >
-                            <Bold>
-                                Left/Right arrow:
-                            </Bold>
-                            move to the previous/next slide
-                        </Paragraph>
-                    </ListItem>
-                    <ListItem>
-                        <Paragraph>
-                            <Bold>End or E:</Bold>
-                            after going back, jump to the newest slide
-                        </Paragraph>
-                    </ListItem>
-                    <ListItem>
-                        <Paragraph>
-                            <Bold>M:</Bold>
-                            play only the current photo's folder / return to all
-                        </Paragraph>
-                    </ListItem>
-                    <ListItem>
-                        <Paragraph>
-                            <Bold>B:</Bold>
-                            turn the blurred background on / off
-                        </Paragraph>
-                    </ListItem>
-                    <ListItem>
-                        <Paragraph>
-                            <Bold>K:</Bold>
-                            turn the Ken Burns effect on / off
-                        </Paragraph>
-                    </ListItem>
-                    <ListItem>
-                        <Paragraph>
-                            <Bold>?:</Bold>
-                            show / hide a summary of these shortcuts
-                        </Paragraph>
-                    </ListItem>
-                    <ListItem>
-                        <Paragraph>
-                            <Bold>
-                                Any other key or mouse press:
-                            </Bold>
-                            exit the screen saver (press it twice if Confirm before exiting is on)
-                        </Paragraph>
-                    </ListItem>
-                    <ListItem>
-                        <Paragraph>
-                            <Bold>Esc:</Bold>
-                            exit immediately
-                        </Paragraph>
-                    </ListItem>
-                </List>
+                <List Name="ListShortcuts" Margin="0,0,0,0" />
                 <Paragraph FontSize="9" Margin="0,5,0,0">
                     <Bold>
                         ©Saul Greenberg, saul@ucalgary.ca 2022

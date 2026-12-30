@@ -145,7 +145,8 @@
             <TextBlock x:Name="ExitNoticeText" Foreground="White" FontFamily="Segoe UI" FontSize="26" />
         </Border>
 
-        <!-- Help (? key): a summary of the shortcut keys, filled in code. Shown for HelpSeconds or until ? is pressed again. -->
+        <!-- Help (? or H key): what the slide show does and its shortcut keys, filled in code from HelpText.
+             Shown for HelpSeconds or until a key or click, then faded out. -->
         <Border x:Name="HelpOverlay"
                 HorizontalAlignment="Center" VerticalAlignment="Center"
                 Background="#D0000000" CornerRadius="10" Padding="30,20"
@@ -153,7 +154,8 @@
             <Grid x:Name="HelpGrid">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="Auto" />
+                    <!-- * so the descriptions wrap within the overlay's MaxWidth (set in code) -->
+                    <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
             </Grid>
         </Border>

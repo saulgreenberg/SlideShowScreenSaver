@@ -2,6 +2,7 @@
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Documents;
 using Microsoft.WindowsAPICodePack.Dialogs;
 // ReSharper disable ConditionIsAlwaysTrueOrFalseAccordingToNullableAPIContract
 
@@ -71,6 +72,22 @@ namespace SlideShowScreenSaver
             this.CBConfirmExit.IsChecked = this.Settings.ConfirmExit;
             this.CBConfirmExit.Checked   += CBConfirmExit_Changed;
             this.CBConfirmExit.Unchecked += CBConfirmExit_Changed;
+
+            FillHelpLists();
+        }
+
+        // What it does and Shortcuts, from the text the slide show's help overlay also shows
+        private void FillHelpLists()
+        {
+            foreach (string item in HelpText.WhatItDoes)
+                this.ListWhatItDoes.ListItems.Add(new ListItem(new Paragraph(new Run(item))));
+            foreach ((string keys, string action) in HelpText.Shortcuts)
+            {
+                var paragraph = new Paragraph();
+                paragraph.Inlines.Add(new Bold(new Run(keys + ": ")));
+                paragraph.Inlines.Add(new Run(action));
+                this.ListShortcuts.ListItems.Add(new ListItem(paragraph));
+            }
         }
 
         private void CBKenBurns_Changed(object sender, RoutedEventArgs e)

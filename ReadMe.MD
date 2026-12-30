@@ -44,10 +44,11 @@ When the slide show is paused (space bar):
 =======
 - Spacebar: pause / resume the slide show (a paused show will auto-resume after 1 minute)
 - Left/Right arrow: move to the previous/next slide
+- End or E: after going back, jump to the newest slide
 - M: toggle playing more images (randomly) from the currently displayed image's folder only
 - B: turn the blurred background on / off
 - K: turn the Ken Burns effect (slow zoom and pan) on / off
-- ?: show / hide a summary of the shortcut keys
+- ? or H: show what the slide show does and its shortcut keys for 10 seconds, pausing the show; any key hides it
 - ESC: exit the screen saver immediately
 - Any other key or mouse press: exit the screen saver (press twice if that setting is on).
 - When paused, video controls will appear atop a video allowing you to play and do other video operations.
